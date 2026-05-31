@@ -85,3 +85,22 @@ class UsersDatabase(base.BaseDatabase):
     async def set_property(user_id : int, property : str, value : str):
         query = f"""UPDATE users SET {property} = %s WHERE USER_ID = %s"""
         await UsersDatabase.query_database(UsersDatabase(), query, value, user_id)
+    @staticmethod
+    async def get_users_with_expiring_subscription(days: int = 3) -> list:
+        """Пользователи у которых подписка истекает через N дней."""
+        query = """
+            SELECT USER_ID,
+                   DATE_END_SUBSCRIPTION,
+                   EXTRACT(DAY FROM DATE_END_SUBSCRIPTION - NOW()) AS days_left
+            FROM users
+            WHERE SUBSCRIPTION = TRUE
+              AND DATE_END_SUBSCRIPTION BETWEEN NOW() AND NOW() + INTERVAL '%s days'
+        """
+        return await UsersDatabase.query_database(UsersDatabase(), query, (days,))
+
+    @staticmethod
+    async def get_user_from_user_id(user_id: int):
+        """Получить пользователя по USER_ID."""
+        query = """SELECT * FROM users WHERE USER_ID = %s"""
+        result = await UsersDatabase.query_database(UsersDatabase(), query, (user_id,))
+        return result[0] if result else None
