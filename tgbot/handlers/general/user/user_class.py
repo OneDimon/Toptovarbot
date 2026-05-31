@@ -289,6 +289,9 @@ class User (BaseHandler):
             text="👥 Профиль", callback_data="profile")
         )
         builder.row(types.InlineKeyboardButton(
+            text="👤 Мой профиль", callback_data="my_profile")
+        )
+        builder.add(types.InlineKeyboardButton(
             text="🤖 О боте", callback_data="about_bot")
         )
         builder.add(types.InlineKeyboardButton(
@@ -325,6 +328,9 @@ class User (BaseHandler):
             text="👥 Профиль", callback_data="profile")
         )
         builder.row(types.InlineKeyboardButton(
+            text="👤 Мой профиль", callback_data="my_profile")
+        )
+        builder.add(types.InlineKeyboardButton(
             text="🤖 О боте", callback_data="about_bot")
         )
         builder.add(types.InlineKeyboardButton(
@@ -378,6 +384,9 @@ class User (BaseHandler):
             text="📋 Мои заявки на отгрузку", callback_data="buyer_my_deliveries")
         )
         builder.row(types.InlineKeyboardButton(
+            text="👤 Мой профиль", callback_data="my_profile")
+        )
+        builder.add(types.InlineKeyboardButton(
             text="🤖 О боте", callback_data="about_bot")
         )
         builder.add(types.InlineKeyboardButton(
