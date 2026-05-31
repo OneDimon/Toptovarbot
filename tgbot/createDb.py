@@ -1,7 +1,7 @@
 import sys
 import os
 sys.path.append(os.getcwd())
-from database.request_response_seller.request_response_seller import RequestResponseSellerDatabase as rss_db
+from database.seller.request_response_seller.request_response_seller import RequestResponseSellerDatabase as rss_db
 import asyncio
 from database.general.users import UsersDatabase as DB_users
 from database.seller.location_seller import LocationSellerDatabase as DB_location
