@@ -166,7 +166,12 @@ async def done_order_comment(message: types.Message, state: FSMContext, bot: Bot
     await message.answer(f"✅ <b>Заказ #{order_id} успешно завершён!</b>\nСпасибо за работу.")
     await state.clear()
 
-    # Уведомить покупателя с фото
+    # Уведомить покупателя с фото + запросить отзывы
+    from modules.notification_service import NotificationService
+    from database.general.users import UsersDatabase
+    notif = NotificationService(bot)
+    loader_user = await UsersDatabase.get_user_from_user_id(message.from_user.id)
+    loader_name = loader_user[7] if loader_user else f'Грузчик {message.from_user.id}'
     try:
         caption = (
             f"🎉 Ваша заявка <b>#{order_id}</b> выполнена!\n"
@@ -175,6 +180,30 @@ async def done_order_comment(message: types.Message, state: FSMContext, bot: Bot
         await bot.send_photo(buyer_id, photo=photo_id, caption=caption)
     except Exception:
         pass
+    # Запросить отзыв о грузчике у покупателя
+    await notif.request_review_after_delivery(
+        reviewer_id=buyer_id,
+        loader_name=loader_name,
+        reviewee_role='loader',
+        delivery_id=order_id,
+    )
+    # Если есть продавец — тоже запросить отзыв
+    order_full = await DeliveryOrderDatabase.get_order_by_id(order_id)
+    if order_full and order_full[3]:  # seller_id
+        await notif.request_review_after_delivery(
+            reviewer_id=order_full[3],
+            loader_name=loader_name,
+            reviewee_role='loader',
+            delivery_id=order_id,
+        )
+    # Запросить отзыв о покупателе у грузчика
+    buyer_user = await UsersDatabase.get_user_from_user_id(buyer_id)
+    buyer_name = buyer_user[7] if buyer_user else f'Покупатель {buyer_id}'
+    await notif.request_review_from_loader_about_buyer(
+        loader_id=message.from_user.id,
+        buyer_name=buyer_name,
+        delivery_id=order_id,
+    )
 
 
 # ── Мои заказы (история грузчика) ────────────────────────────────────────────
