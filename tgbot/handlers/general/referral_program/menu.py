@@ -31,6 +31,7 @@ class Menu (BaseHandler):
         builder = InlineKeyboardBuilder()
         builder.row(types.InlineKeyboardButton(text="📝 Оформить подписку", callback_data="subscription_menu"))
         builder.row(types.InlineKeyboardButton(text="📊 Посмотреть таблицу рефералов", url="http://tovartest.ru/referral/?user_id=" + str(user_id) + ""))
+        builder.row(types.InlineKeyboardButton(text="👥 Мои рефералы (риалтайм)", callback_data="my_referrals_live"))
         builder.row(types.InlineKeyboardButton(text="🏠 В главное меню", callback_data="main_menu"))
         return builder
         
