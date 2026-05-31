@@ -235,3 +235,12 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
         query = f"""SELECT * FROM request_response_seller WHERE ID_SELLER = {id_seller} AND DATE(date_request) = '{date}'"""
         result = await self.query_database(query)
         return result
+    async def get_seller_id_by_request(self, request_id: int, buyer_id: int) -> int | None:
+        """Получить ID продавца по ID запроса — используется для привязки отзыва."""
+        query = """SELECT ID_SELLER FROM request_response_seller 
+                   WHERE ID = %s AND ID_BUYER = %s LIMIT 1"""
+        result = await self.query_database(query, (request_id, buyer_id))
+        if result and len(result) > 0:
+            row = result[0]
+            return row["id_seller"] if isinstance(row, dict) else row[0]
+        return None
