@@ -29,9 +29,9 @@ async def show_live_referrals(call: types.CallbackQuery):
 
     # Данные спонсора
     my_data    = await DB_ref.get_data_user_ref_program(user_id)
-    my_status  = my_data["status"] or "ASSISTANT"
-    my_go      = my_data["group_points"] or 0
-    my_sop     = my_data["sop"] or 0
+    my_status  = my_data.get("status") or "ASSISTANT"
+    my_go      = my_data.get("group_points") or 0
+    my_sop     = my_data.get("sop") or 0
 
     # Следующий статус и сколько не хватает
     next_rank_cfg = await DB_rank.get_next_rank(my_status)
@@ -69,16 +69,16 @@ async def show_live_referrals(call: types.CallbackQuery):
     else:
         text += "<b>Ваши прямые рефералы:</b>\n"
         for ref in direct[:20]:
-            ref_id     = ref[1]   # USER_ID
-            ref_status = ref[7] or "ASSISTANT"
-            ref_lo     = ref[4] or 0
-            ref_go     = ref[5] or 0
+            ref_id     = ref["user_id"] if isinstance(ref, dict) else ref[1]
+            ref_status = (ref.get("status") if isinstance(ref, dict) else ref[7]) or "ASSISTANT"
+            ref_lo     = (ref.get("points") if isinstance(ref, dict) else ref[4]) or 0
+            ref_go     = (ref.get("group_points") if isinstance(ref, dict) else ref[5]) or 0
             emoji      = STATUS_EMOJI.get(ref_status, "😴")
             active_mark = "🟢" if ref_lo > 0 else "🔴"
 
             # Имя из таблицы users
             ref_user = await UsersDatabase.get_user_from_user_id(ref_id)
-            ref_name = ref_user[7] if ref_user else f"ID {ref_id}"
+            ref_name = ref_user.get("name") if isinstance(ref_user, dict) else (ref_user[7] if ref_user else f"ID {ref_id}"
 
             # Рейтинг
             rating_cache = await ReviewsDatabase.get_rating(ref_id)
