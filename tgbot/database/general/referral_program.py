@@ -183,3 +183,88 @@ class ReferralDatabase (base.BaseDatabase):
     async def update_balance(id_user, balance):
         query = """UPDATE referral SET balance = %s WHERE user_id = %s"""
         await ReferralDatabase.query_database(ReferralDatabase(), query, (balance, id_user))
+
+    @staticmethod
+    async def get_all_users_in_referral() -> list:
+        """Все участники реферальной программы — для ежемесячного пересчёта."""
+        query = """SELECT * FROM referral ORDER BY ID ASC"""
+        return await ReferralDatabase.query_database(ReferralDatabase(), query)
+
+    @staticmethod
+    async def get_direct_referrals(referrer_id: int) -> list:
+        """Прямые рефералы (уровень 1) для расчёта директорской разницы ГО."""
+        query = """SELECT * FROM referral WHERE REFERRER_ID = %s"""
+        return await ReferralDatabase.query_database(
+            ReferralDatabase(), query, (referrer_id,)
+        )
+
+    @staticmethod
+    async def update_after_monthly_calc(
+        user_id: int,
+        new_status: str,
+        last_status: str,
+        potential_status: str,
+        new_balance: int,
+    ):
+        """Обновить статус и баланс после ежемесячного пересчёта.
+        ЛО/ГО/СОП сбрасываются в 0 (новый расчётный период).
+        """
+        query = """
+            UPDATE referral SET
+                STATUS           = %s,
+                LAST_STATUS      = %s,
+                POTENtIAL_STATUS = %s,
+                BALANCE          = %s,
+                POINTS           = 0,
+                GROUP_POINTS     = 0,
+                SOP              = 0
+            WHERE USER_ID = %s
+        """
+        await ReferralDatabase.query_database(
+            ReferralDatabase(), query,
+            (new_status, last_status, potential_status, new_balance, user_id)
+        )
+
+    @staticmethod
+    async def get_referrer_id(user_id: int) -> int | None:
+        """Получить ID непосредственного спонсора пользователя."""
+        query = """SELECT REFERRER_ID FROM referral WHERE USER_ID = %s"""
+        result = await ReferralDatabase.query_database(
+            ReferralDatabase(), query, (user_id,)
+        )
+        return result[0][0] if result else None
+
+    @staticmethod
+    async def get_inactive_referrals(referrer_id: int, days_inactive: int = 30) -> list:
+        """Рефералы без ЛО за указанное количество дней (для мотивационных уведомлений)."""
+        from datetime import datetime, timedelta
+        cutoff = (datetime.now() - timedelta(days=days_inactive)).strftime('%Y-%m-%d %H:%M:%S')
+        query = """
+            SELECT r.USER_ID, u.NAME
+            FROM referral r
+            JOIN users u ON r.USER_ID = u.USER_ID
+            WHERE r.REFERRER_ID = %s
+              AND (r.POINTS = 0 OR r.POINTS IS NULL)
+        """
+        return await ReferralDatabase.query_database(
+            ReferralDatabase(), query, (referrer_id,)
+        )
+
+    @staticmethod
+    async def get_referrals_count_by_status(referrer_id: int) -> dict:
+        """Количество рефералов по статусам активности для мотивационного сообщения."""
+        query = """
+            SELECT
+                COUNT(*) as total,
+                COUNT(*) FILTER (WHERE r.POINTS > 0 OR r.GROUP_POINTS > 0) as active,
+                COUNT(*) FILTER (WHERE r.POINTS = 0 OR r.POINTS IS NULL) as inactive
+            FROM referral r
+            WHERE r.REFERRER_ID = %s
+        """
+        result = await ReferralDatabase.query_database(
+            ReferralDatabase(), query, (referrer_id,)
+        )
+        if result:
+            row = result[0]
+            return {'total': row[0], 'active': row[1], 'inactive': row[2]}
+        return {'total': 0, 'active': 0, 'inactive': 0}
