@@ -64,12 +64,16 @@ class Subscription (BaseHandler):
         return builder
     
     async def _get_price_subscription(self, status):
-        if status == 'ASSISTANT' or status == 'director' or status == 'silver_director' or status == None:
-            return 50
-        elif status == 'gold_director' or status == 'emerald_director' or status == 'diamond_director':
-            return 70
-        else:
-            return 100
+        """Стоимость подписки из rank_config (динамическая)."""
+        from database.system.rank_config import RankConfigDatabase as DB_rank
+        cost = await DB_rank.get_subscription_cost(status or 'ASSISTANT')
+        if cost and cost > 0:
+            return cost
+        price_map = {
+            'ASSISTANT': 20, 'STAR_1': 20, 'STAR_2': 40,
+            'STAR_3': 70, 'DIRECTOR': 70,
+        }
+        return price_map.get(status, 20)
         
     async def _buy_subscription_mid(self, call: types.CallbackQuery, state: FSMContext, price_subscription, type_subscription):
         from datetime import datetime
