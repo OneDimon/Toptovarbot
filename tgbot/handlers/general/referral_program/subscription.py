@@ -101,6 +101,36 @@ class Subscription (BaseHandler):
         await self._update_referrer_points(all_referrers)
         await DB_referral.update_data_ref_program_after_buy(all_referrers)
         await CustomLogger('logs/acton_log/buy_subscription.log').logging_system_info(f'данные о пользователе обновлены в бд {user_id}')
+        # Уведомить прямого спонсора о покупке подписки
+        try:
+            from modules.notification_service import NotificationService
+            from database.system.rank_config import RankConfigDatabase as DB_rank
+            from database.general.users import UsersDatabase
+            if len(all_referrers) > 1:  # есть спонсор
+                sponsor = all_referrers[1]  # индекс 1 = прямой спонсор
+                sponsor_id = sponsor[1] if isinstance(sponsor, (list, tuple)) else sponsor['user_id']
+                buyer_user = await UsersDatabase.get_user_from_user_id(user_id)
+                buyer_name = buyer_user[7] if buyer_user else f'Пользователь {user_id}'
+                sponsor_go = (sponsor[5] or 0) if isinstance(sponsor, (list, tuple)) else (sponsor.get('group_points') or 0)
+                sponsor_status = (sponsor[7] or 'ASSISTANT') if isinstance(sponsor, (list, tuple)) else (sponsor.get('status') or 'ASSISTANT')
+                next_rank = await DB_rank.get_next_rank(sponsor_status)
+                go_needed = 0
+                next_name = ''
+                if next_rank:
+                    go_needed = max(0, next_rank[1] - sponsor_go)
+                    next_name = next_rank[0]
+                from loader import bot as _bot
+                notif = NotificationService(_bot)
+                await notif.notify_referral_subscribed(
+                    sponsor_id=sponsor_id,
+                    referral_name=buyer_name,
+                    lo_amount=points,
+                    current_go=sponsor_go,
+                    next_rank=next_name,
+                    go_needed=go_needed,
+                )
+        except Exception as e:
+            pass
     
     async def _substract_balance(self, data_user_ref_program, points = 50):
         data_user_ref_program['balance'] -= points
