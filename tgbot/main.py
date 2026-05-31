@@ -21,6 +21,9 @@ def exception_handler(exc_type, exc_value, exc_traceback):
 
 sys.excepthook = exception_handler
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from modules.scheduler_jobs import setup_all_schedulers
+
 async def main():
     script_directory = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_directory)
