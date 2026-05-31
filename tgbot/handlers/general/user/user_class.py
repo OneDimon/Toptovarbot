@@ -218,6 +218,18 @@ class User (BaseHandler):
         referral_link = LINK_BOT + "?start=" + str(start.from_user.id)
         await DB_users.add_user(start.from_user.id, start.from_user.full_name)
         await DB_referral.add_referral(start.from_user.id, referral_link, referer_id)
+        # Уведомить спонсора о новом реферале (риалтайм)
+        try:
+            from modules.notification_service import NotificationService
+            notif = NotificationService(start.bot)
+            new_name = start.from_user.full_name or f'Пользователь {start.from_user.id}'
+            await notif.notify_new_referral(
+                sponsor_id=referer_id,
+                new_user_name=new_name,
+                new_user_id=start.from_user.id,
+            )
+        except Exception:
+            pass
 
         await event_dispatcher.dispatch('new_user_add', call=start, state = state)
         
