@@ -27,8 +27,16 @@ from modules.scheduler_jobs import setup_all_schedulers
 async def main():
     script_directory = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_directory)
-    await loader.dp.start_polling(loader.bot)
+    # Создать папки для логов если не существуют
+    for log_dir in ['logs/error_logs', 'logs/acton_log', 'logs/error_logs/seller']:
+        os.makedirs(log_dir, exist_ok=True)
+    # Подключить обработчик ошибок
     loader.dp.error.register(CustomLogger('logs/error_logs/general.log').loging_hanlder_errors)
+    # Запустить планировщик задач
+    scheduler = AsyncIOScheduler()
+    await setup_all_schedulers(scheduler, loader.bot)
+    # Запустить polling
+    await loader.dp.start_polling(loader.bot)
 
 
 if __name__ == '__main__':
