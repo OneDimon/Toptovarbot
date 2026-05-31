@@ -92,3 +92,9 @@ class DeliveryOrderComplete(StatesGroup):
     """Грузчик завершает заявку."""
     photo   = State()
     comment = State()
+
+class LeaveReview(StatesGroup):
+    """FSM для оставления отзыва (покупатель, продавец, грузчик — универсальный)."""
+    rating       = State()   # пользователь выбирает 1-5 звёзд
+    review_text  = State()   # текст отзыва (необязательный)
+    confirm      = State()   # подтверждение перед отправкой
