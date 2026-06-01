@@ -361,6 +361,9 @@ class User (BaseHandler):
             text="📋 Мои заказы", callback_data="delivery_my_orders")
         )
         builder.row(types.InlineKeyboardButton(
+            text="🔍 Задания верификации", callback_data="verification_tasks_list")
+        )
+        builder.row(types.InlineKeyboardButton(
             text="👫 Подтвердить локацию продавца", callback_data="confirm_location_seller")
         )
         builder.row(types.InlineKeyboardButton(text="💸 перейти к балансу", callback_data="balance_menu"))
