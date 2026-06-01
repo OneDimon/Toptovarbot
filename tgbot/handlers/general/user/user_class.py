@@ -313,6 +313,9 @@ class User (BaseHandler):
             text="📦 Опубликовать Ваши товары (новинки)", callback_data="publication_product")
         )
         builder.row(types.InlineKeyboardButton(
+            text="🔐 Верификация аккаунта", callback_data="request_verification")
+        )
+        builder.row(types.InlineKeyboardButton(
             text="👫 Реферальная программа", callback_data="referral_program")
         )
         builder.row(types.InlineKeyboardButton(text="💸 перейти к балансу", callback_data="balance_menu"))
