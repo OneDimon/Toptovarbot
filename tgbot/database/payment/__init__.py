@@ -1,0 +1,1 @@
+from database.payment.coins_wallet import CoinsWalletDatabase
