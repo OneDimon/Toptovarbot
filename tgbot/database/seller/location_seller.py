@@ -48,6 +48,17 @@ class LocationSellerDatabase(base.BaseDatabase):
                                                    user_id, name_of_place, sector, building, floar, line, place, address, photo)
 
     @staticmethod
+    async def invalidate_verification_on_change(user_id: int) -> None:
+        """Сбрасывает верификацию при изменении адреса/контактов."""
+        from database.seller.verification import VerificationDatabase as DB_ver
+        await DB_ver.invalidate_token(user_id)
+        # Уведомить продавца
+        import logging
+        logging.getLogger(__name__).info(
+            f'[Location] Верификация сброшена для user_id={user_id} из-за изменения данных'
+        )
+
+    @staticmethod
     async def update_location(id : int, name_of_place : str, sector : str, building : str, floar : int, line : str, place : str, address : str, photo : str) -> None:
         query = """UPDATE location SET NAME_OF_PLACE = %s,
                                             SECTOR = %s,
