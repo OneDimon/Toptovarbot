@@ -17,6 +17,8 @@ from handlers.admin.router import admin_router
 from handlers.loader.delivery_order.router import delivery_order_router
 from handlers.buyer.delivery_order.router import buyer_delivery_router
 from handlers.general.reviews.router import reviews_router
+from handlers.general.verification.router import verification_router
+from handlers.seller.verification.router import verification_seller_router
 from handlers.general.profile.router import profile_router_main
 
 
@@ -40,6 +42,8 @@ dp.include_router(router=admin_router)
 dp.include_router(router=delivery_order_router)
 dp.include_router(router=buyer_delivery_router)
 dp.include_router(router=reviews_router)
+dp.include_router(router=verification_router)
+dp.include_router(router=verification_seller_router)
 dp.include_router(router=profile_router_main)
 
 
