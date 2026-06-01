@@ -105,6 +105,14 @@ class Subscription (BaseHandler):
     async def _buy_subscription_end(self, user_id, points = 50):
         all_referrers = await DB_referral.get_all_referrers(user_id)
         all_referrers = [list(referrer) for referrer in all_referrers]
+        # Списать коины из coins_wallet
+        from database.payment.coins_wallet import CoinsWalletDatabase as DB_wallet
+        success, _ = await DB_wallet.spend_coins(
+            user_id, points,
+            f'Подписка OptTovar: {points} коинов'
+        )
+        if not success:
+            raise ValueError(f'Недостаточно коинов на кошельке у user {user_id}')
         await self._substract_balance(all_referrers[0], points)
         await self._add_LO(all_referrers[0], points)
         await self._add_GO(all_referrers, points)
