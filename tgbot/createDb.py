@@ -14,6 +14,7 @@ from database.system.system_info import SystemInfoDatabase as SystemInfoDatabase
 from database.loader.location_loader import LocationLoaderDatabase as DB_location_loader
 from database.loader.confirm_location_seller import ConfirmLocationSellerDatabase as DB_confirm_location_seller
 from database.loader.delivery_order import DeliveryOrderDatabase as DB_delivery_order
+from database.seller.verification import VerificationDatabase as DB_verification
 from database.general.reviews import ReviewsDatabase as DB_reviews
 from database.system.rank_config import RankConfigDatabase as DB_rank_config
 
@@ -34,6 +35,7 @@ async def main():
     await DB_location_loader.create_table_location_loader()
     await DB_confirm_location_seller.create_table_confirm_location_seller()
     await DB_delivery_order.create_table()
+    await DB_verification.create_tables()  # миграция 29052025_verification_system.sql
     await DB_reviews.create_table()
     await DB_reviews.create_rating_cache_table()
     await DB_rank_config.create_table()
