@@ -98,3 +98,15 @@ class LeaveReview(StatesGroup):
     rating       = State()   # пользователь выбирает 1-5 звёзд
     review_text  = State()   # текст отзыва (необязательный)
     confirm      = State()   # подтверждение перед отправкой
+
+class SellerVerification(StatesGroup):
+    """Продавец инициирует верификацию."""
+    confirm_start   = State()   # подтверждение начала процесса
+
+class VerifierFlow(StatesGroup):
+    """Верификатор проверяет продавца."""
+    enter_telegram  = State()   # ввод TG-контакта продавца
+    enter_whatsapp  = State()   # ввод WhatsApp продавца
+    enter_vk        = State()   # ввод VK продавца (если есть)
+    take_photo      = State()   # фото места (ряд/место видно)
+    confirm         = State()   # итоговое подтверждение
