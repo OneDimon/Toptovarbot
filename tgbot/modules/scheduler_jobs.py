@@ -41,6 +41,15 @@ async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     logger.info("[Scheduler] Зарегистрирован: expiring_subscriptions_check (ежедневно)")
 
     # 4. Ежечасно: истечение QR-токенов и освобождение зависших заданий
+    # 4. Ежечасно: обновление курса ЦБ РФ
+    scheduler.add_job(
+        _refresh_exchange_rate,
+        trigger='cron', minute=5,
+        id='refresh_exchange_rate', replace_existing=True,
+    )
+    logger.info('[Scheduler] Зарегистрирован: refresh_exchange_rate (каждый час)')
+
+    # 5. Ежечасно: истечение заданий верификации
     scheduler.add_job(
         lambda: _expire_verification_tasks(bot),
         trigger='cron', minute=0,
@@ -49,7 +58,7 @@ async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     logger.info("[Scheduler] Зарегистрирован: expire_verification_tasks (каждый час)")
 
     scheduler.start()
-    logger.info("[Scheduler] Запущен. Активных задач: 4")
+    logger.info("[Scheduler] Запущен. Активных задач: 5")
 
 
 async def _send_motivational_notifications(bot: Bot):
@@ -115,6 +124,20 @@ async def _check_expiring_subscriptions(bot: Bot):
         logger.info(f"[Scheduler] Уведомлено об истекающей подписке: {len(users)} польз.")
     except Exception as e:
         logger.error(f"[Scheduler] Ошибка проверки подписок: {e}")
+
+
+async def _refresh_exchange_rate():
+    """Обновляет курс ЦБ РФ в кеше каждый час."""
+    try:
+        from database.system.exchange_rates import ExchangeRateDatabase
+        rate = await ExchangeRateDatabase._fetch_from_cbr('CNY')
+        if rate:
+            await ExchangeRateDatabase._save_rate('CNY', rate)
+            import logging
+            logging.getLogger(__name__).info(f'[Scheduler] Курс CNY обновлён: {rate} руб')
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f'[Scheduler] Ошибка обновления курса: {e}')
 
 
 async def _expire_verification_tasks(bot):
