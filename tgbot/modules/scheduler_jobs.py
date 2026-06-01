@@ -40,8 +40,16 @@ async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     )
     logger.info("[Scheduler] Зарегистрирован: expiring_subscriptions_check (ежедневно)")
 
+    # 4. Ежечасно: истечение QR-токенов и освобождение зависших заданий
+    scheduler.add_job(
+        lambda: _expire_verification_tasks(bot),
+        trigger='cron', minute=0,
+        id='expire_verification_tasks', replace_existing=True,
+    )
+    logger.info("[Scheduler] Зарегистрирован: expire_verification_tasks (каждый час)")
+
     scheduler.start()
-    logger.info("[Scheduler] Запущен. Активных задач: 3")
+    logger.info("[Scheduler] Запущен. Активных задач: 4")
 
 
 async def _send_motivational_notifications(bot: Bot):
@@ -107,3 +115,17 @@ async def _check_expiring_subscriptions(bot: Bot):
         logger.info(f"[Scheduler] Уведомлено об истекающей подписке: {len(users)} польз.")
     except Exception as e:
         logger.error(f"[Scheduler] Ошибка проверки подписок: {e}")
+
+
+async def _expire_verification_tasks(bot):
+    """Истечение QR-токенов и освобождение зависших заданий верификации."""
+    try:
+        from database.seller.verification import VerificationDatabase as DB_ver
+        expired = await DB_ver.expire_old_tasks()
+        await DB_ver.release_stale_taken_tasks()
+        if expired:
+            import logging
+            logging.getLogger(__name__).info(f"[Scheduler] Истекло заданий верификации: {expired}")
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"[Scheduler] Ошибка expire_verification: {e}")
