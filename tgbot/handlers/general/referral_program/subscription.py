@@ -28,21 +28,28 @@ class Subscription (BaseHandler):
 
     async def _buy_subscription_start(self, call: types.CallbackQuery, state: FSMContext, price_subscription, type_subscription):
         from handlers.general.user.user_class import User
-        data_user_ref_program = await DB_referral.get_data_user_ref_program(call.from_user.id)
+        from database.payment.coins_wallet import CoinsWalletDatabase as DB_wallet
         if_subscription = await User._if_subscribshed(call.from_user.id)
 
-        if(if_subscription):
+        if if_subscription:
             await self.message_answer(call, "Вы уже оформили подписку!", None)
             await CustomLogger('logs/acton_log/buy_subscription.log').logging_info_user_action(call.from_user, 'пользователь уже оформил подписку')
-            
-        elif((data_user_ref_program['balance'] if data_user_ref_program['balance'] != None else 0) < price_subscription):
+            return
+        # Проверяем баланс из coins_wallet (основной) с фоллбеком на referral.balance
+        coins_balance = await DB_wallet.get_balance(call.from_user.id)
+        if coins_balance < price_subscription:
             builder = InlineKeyboardBuilder()
-            builder.row(types.InlineKeyboardButton(text="перейти к балансу", callback_data="balance_menu"))
-            await self.message_answer(call, "Недостаточно баллов для покупки подписки!", builder.as_markup())
-            await CustomLogger('logs/acton_log/buy_subscription.log').logging_info_user_action(call.from_user, 'недостаточно баллов для покупки подписки')
-
-        else:
-            await self._buy_subscription_mid(call, state, price_subscription, type_subscription)
+            builder.row(types.InlineKeyboardButton(text="💰 Пополнить баланс", callback_data="top_up_balance"))
+            await self.message_answer(
+                call,
+                f"❌ Недостаточно коинов для подписки!\n"
+                f"Нужно: {price_subscription} коинов\n"
+                f"На балансе: {coins_balance:.2f} коинов",
+                builder.as_markup()
+            )
+            await CustomLogger('logs/acton_log/buy_subscription.log').logging_info_user_action(call.from_user, 'недостаточно коинов для покупки подписки')
+            return
+        await self._buy_subscription_mid(call, state, price_subscription, type_subscription)
 
     
     async def _get_text_menu(self, data_user_ref_program)->str:
