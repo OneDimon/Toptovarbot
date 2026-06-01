@@ -14,10 +14,14 @@ class TransactionHistory (StepsBase):
         from database.general.history_transaction import HistoryTransactionDatabase
         history_transactions = await HistoryTransactionDatabase.get_history_transaction_from_user(call.from_user.id)
         text = '📜 История транзакций'
-        for history_transaction in history_transactions:
-            text += '\n' + str(history_transaction['amount'])
-            text += '\n' + str(history_transaction['type'])
-            text += '\n' + '_____________________________'
+        for tx in history_transactions:
+            amount = float(tx['amount'] or 0)
+            sign   = '+' if amount >= 0 else ''
+            date   = tx['date_time'].strftime('%d.%m.%Y %H:%M') if tx.get('date_time') else ''
+            text += f'\n{sign}{amount:.2f} коинов — {tx["type"]}'
+            if date:
+                text += f' ({date})'
+            text += '\n_____________________________'
         return text
 
     async def _get_builder_inline_keyboard_for_question(self, call: types.CallbackQuery | types.Message, state: FSMContext) -> InlineKeyboardBuilder:
