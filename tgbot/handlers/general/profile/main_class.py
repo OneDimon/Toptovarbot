@@ -40,6 +40,11 @@ async def build_profile_text(user_id: int) -> str:
     status_emoji = STATUS_EMOJI.get(status, "👤")
     balance = ref_data.get("balance") if ref_data else 0
 
+    # Верификация
+    from database.seller.verification import VerificationDatabase as DB_ver
+    is_verified = await DB_ver.is_verified(user_id)
+    verified_badge = ' ✅' if is_verified else ' ☑️'
+
     # Рейтинг
     rating_line = ReviewsDatabase.format_profile_rating(rating_cache)
 
@@ -54,7 +59,7 @@ async def build_profile_text(user_id: int) -> str:
             role_lines += f"\n   🚛 Грузчик: {'⭐' * round(float(rating_cache[7]))}"
 
     text = (
-        f"{status_emoji} <b>{name}</b>\n"
+        f"{status_emoji} <b>{name}</b>{verified_badge}\n"
         f"📍 {city}"
         + (f" · {org}" if org else "") + "\n\n"
         f"{rating_line}"
