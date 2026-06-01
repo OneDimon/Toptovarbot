@@ -16,6 +16,12 @@ class User (BaseHandler):
     @staticmethod
     async def start(start : types.Message, state : FSMContext):
         await state.clear()
+        # Обработка deep link верификации: /start verify_TOKEN
+        if start.text and start.text.startswith('/start verify_'):
+            token = start.text.split('verify_')[1].strip()
+            from handlers.general.verification.verifier_flow import handle_verify_start
+            await handle_verify_start(start, state, token)
+            return
         userData = await User._search_user(start.from_user.id)
         await User.__get_bot_command(start.bot)
         if not userData:
