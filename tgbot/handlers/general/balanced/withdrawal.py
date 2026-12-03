@@ -3,7 +3,7 @@
 MVP: ручное подтверждение администратором.
 Поддерживаемые направления: USDT TRC20, USDT ERC20, BTC, Банковская карта РФ.
 """
-from aiogram import Router, F, types
+from aiogram import Bot, Router, F, types
 from aiogram.fsm.context import FSMContext
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.state import StatesGroup, State
@@ -135,7 +135,7 @@ async def enter_amount(message: types.Message, state: FSMContext):
 
 
 @router.callback_query(WithdrawalStates.confirm, F.data == "confirm_withdrawal")
-async def confirm_withdrawal(call: types.CallbackQuery, state: FSMContext, bot: types.Bot):
+async def confirm_withdrawal(call: types.CallbackQuery, state: FSMContext, bot: Bot):
     data    = await state.get_data()
     user_id = call.from_user.id
     coins   = data["coins_amount"]

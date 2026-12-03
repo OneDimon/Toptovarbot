@@ -14,7 +14,7 @@ class CategoriesProductDatabase(base.BaseDatabase):
             ID BIGSERIAL PRIMARY KEY NOT NULL,
             CATEGORY_one VARCHAR(50),
             CATEGORY_two VARCHAR(50),
-            CATEGORY_three VARCHAR(50)
+            CATEGORY_three VARCHAR(50) UNIQUE
         )"""
 
         await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)

@@ -78,7 +78,7 @@ async def show_live_referrals(call: types.CallbackQuery):
 
             # Имя из таблицы users
             ref_user = await UsersDatabase.get_user_from_user_id(ref_id)
-            ref_name = ref_user.get("name") if isinstance(ref_user, dict) else (ref_user[7] if ref_user else f"ID {ref_id}"
+            ref_name = ref_user.get("name") if isinstance(ref_user, dict) else (ref_user[7] if ref_user else f"ID {ref_id}")
 
             # Рейтинг
             rating_cache = await ReviewsDatabase.get_rating(ref_id)
