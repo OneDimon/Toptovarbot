@@ -82,7 +82,7 @@ def _product_payload(**overrides):
 def test_cat_03_create_product_and_price_validation(client):
     tc, _ = client
     csrf = _login_webapp(tc, SELLER_NO_SUB)
-    headers = {"X-CSRF-Token": csrf, "Idempotency-Key": "cat03-valid-1250"}
+    headers = {"X-TT-CSRF": csrf, "Idempotency-Key": "cat03-valid-1250"}
 
     resp = tc.post("/api/v1/products/publish", json=_product_payload(price=1250), headers=headers)
     assert resp.status_code == 200
@@ -109,7 +109,7 @@ def test_cat_03_create_product_and_price_validation(client):
         bad_resp = tc.post(
             "/api/v1/products/publish",
             json=_product_payload(price=bad_price),
-            headers={"X-CSRF-Token": csrf, "Idempotency-Key": f"cat03-bad-{bad_price}"},
+            headers={"X-TT-CSRF": csrf, "Idempotency-Key": f"cat03-bad-{bad_price}"},
         )
         assert bad_resp.status_code == 422
 
@@ -121,14 +121,14 @@ def test_cat_04_daily_limit_without_and_with_subscription(client):
     first = tc.post(
         "/api/v1/products/publish",
         json=_product_payload(name="Товар 1"),
-        headers={"X-CSRF-Token": csrf_no_sub, "Idempotency-Key": "cat04-nosub-1"},
+        headers={"X-TT-CSRF": csrf_no_sub, "Idempotency-Key": "cat04-nosub-1"},
     )
     assert first.status_code == 200
 
     second = tc.post(
         "/api/v1/products/publish",
         json=_product_payload(name="Товар 2"),
-        headers={"X-CSRF-Token": csrf_no_sub, "Idempotency-Key": "cat04-nosub-2"},
+        headers={"X-TT-CSRF": csrf_no_sub, "Idempotency-Key": "cat04-nosub-2"},
     )
     assert second.status_code == 429
     assert second.json()["error"]["code"] == "daily_limit_exceeded"
@@ -156,7 +156,7 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     first = tc.post(
         "/api/v1/products/publish",
         json=payload,
-        headers={"X-CSRF-Token": csrf, "Idempotency-Key": idem_key},
+        headers={"X-TT-CSRF": csrf, "Idempotency-Key": idem_key},
     )
     assert first.status_code == 200
     assert first.json()["idempotent_replay"] is False
@@ -166,7 +166,7 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     replay = tc.post(
         "/api/v1/products/publish",
         json=payload,
-        headers={"X-CSRF-Token": csrf, "Idempotency-Key": idem_key},
+        headers={"X-TT-CSRF": csrf, "Idempotency-Key": idem_key},
     )
     assert replay.status_code == 200
     assert replay.json()["idempotent_replay"] is True
@@ -176,7 +176,7 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     conflict = tc.post(
         "/api/v1/products/publish",
         json=_product_payload(name="Другой товар"),
-        headers={"X-CSRF-Token": csrf, "Idempotency-Key": idem_key},
+        headers={"X-TT-CSRF": csrf, "Idempotency-Key": idem_key},
     )
     assert conflict.status_code == 409
 
