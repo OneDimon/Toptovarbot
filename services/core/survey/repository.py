@@ -169,10 +169,10 @@ def create_assignments(
 def count_assignments(conn: psycopg.Connection[Any], survey_id: int) -> int:
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT COUNT(*) FROM core_survey_assignments WHERE survey_id = %s",
+            "SELECT COUNT(*) AS cnt FROM core_survey_assignments WHERE survey_id = %s",
             (survey_id,),
         )
-        return int(cur.fetchone()[0])
+        return int(cur.fetchone()["cnt"])
 
 
 def get_assignment_by_id(
