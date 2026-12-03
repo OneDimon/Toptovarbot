@@ -211,19 +211,19 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
         def json(self):
             return {"ok": False, "description": "Forbidden: bot is not an administrator"}
 
-    monkeypatch.setattr(httpx.Client, "post", lambda *args, **kwargs: _FakeForbiddenResp())
-    worker_forbidden = OutboxWorker(
-        core_base_url="https://testserver",
-        service_token=SERVICE_TOKEN,
-        bot_token=BOT_TOKEN,
-        channel="@test_channel",
-    )
-    status2, err2 = worker_forbidden.deliver_event(
-        {"id": outbox_id, "event_type": "product.published", "payload": payload}
-    )
+    from unittest.mock import patch
+    with patch.object(httpx.Client, "post", lambda *args, **kwargs: _FakeForbiddenResp()):
+        worker_forbidden = OutboxWorker(
+            core_base_url="https://testserver",
+            service_token=SERVICE_TOKEN,
+            bot_token=BOT_TOKEN,
+            channel="@test_channel",
+        )
+        status2, err2 = worker_forbidden.deliver_event(
+            {"id": outbox_id, "event_type": "product.published", "payload": payload}
+        )
     assert status2 == "failed"
     assert "not an administrator" in (err2 or "")
-    monkeypatch.undo()
 
     # Claim + report failed -> статус товара становится failed
     claim = tc.post(
