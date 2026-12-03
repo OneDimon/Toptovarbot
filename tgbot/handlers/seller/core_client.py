@@ -10,11 +10,11 @@ class CoreClient:
         base_url: str | None = None,
         service_token: str | None = None,
     ) -> None:
-        self.base_url = (base_url or os.getenv("CORE_URL", "http://127.0.0.1:8000")).rstrip("/")
+        self.base_url = (base_url or os.getenv("CORE_API_URL") or os.getenv("CORE_URL", "http://127.0.0.1:8100")).rstrip("/")
         self.service_token = service_token or os.getenv("CORE_SERVICE_TOKEN", "")
 
     def _headers(self) -> dict[str, str]:
-        return {"X-Service-Token": self.service_token} if self.service_token else {}
+        return {"Authorization": f"Bearer {self.service_token}"} if self.service_token else {}
 
     async def get_profile(self, user_id: int) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=10.0) as client:
