@@ -55,7 +55,17 @@ class ResponseSeller():
         await state.set_state(RS_state.there_is_a_product)
 
     async def no_product_button_click(self, call: types.CallbackQuery, state: FSMContext):
-        await DB().set_response_no_product(state.get_data()['request_id'])
+        from handlers.buyer.sellers_survey.core_client import SurveyCoreClient
+
+        data = await state.get_data()
+        core_client = SurveyCoreClient()
+        if core_client.enabled and data.get("core_assignment_id"):
+            await core_client.respond_assignment(
+                assignment_id=int(data["core_assignment_id"]),
+                seller_id=call.from_user.id,
+                response_type="out_of_stock",
+            )
+        await DB().set_response_no_product(data['request_id'])
         await self.__send_finish_response(call, state)
 
 

@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from handlers.base_handler_class import StepsBase
 from config_data.config import *
 from aiogram.types import InlineQueryResultArticle, InputTextMessageContent
-from modules.search_categories_module import SearchCategoriesModules
+from .core_client import CoreClient
 
 class Inline (StepsBase):
     def __init__(self):
@@ -30,7 +30,7 @@ class Inline (StepsBase):
 
     async def _process_inline_query(self, inline: types.InlineQuery):
         query_text = inline.query
-        categories = await SearchCategoriesModules().search_categories(query_text)
+        categories = await CoreClient().search_categories(query_text)
         results = []
         for categorie in categories:
             results.append(

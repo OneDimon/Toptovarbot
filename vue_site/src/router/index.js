@@ -12,6 +12,11 @@ import MyCatalog from '../views/MyCatalog.vue'
 import ContactsSeller from '../views/ContactsSeller.vue'
 import ReferralUser from '../views/ReferralUser.vue'
 
+import sellerRoutes from '../features/seller/routes'
+import catalogRoutes from '../features/catalog/routes'
+import publicationRoutes from '../features/publication/routes'
+import surveyRoutes from '../features/survey/routes'
+
 const routes = [
   {
     path: '/',
@@ -57,6 +62,10 @@ const routes = [
     name: 'referralUser',
     component: ReferralUser
   },
+  ...sellerRoutes,
+  ...catalogRoutes,
+  ...publicationRoutes,
+  ...surveyRoutes,
   {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
