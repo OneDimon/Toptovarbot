@@ -228,7 +228,7 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     # Claim + report failed -> статус товара становится failed
     claim = tc.post(
         "/internal/v1/outbox/claim",
-        json={"limit": 10},
+        json={"limit": 100},
         headers={"Authorization": f"Bearer {SERVICE_TOKEN}"},
     )
     assert claim.status_code == 200
