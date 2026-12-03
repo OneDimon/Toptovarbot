@@ -22,6 +22,18 @@ class User (BaseHandler):
             from handlers.general.verification.verifier_flow import handle_verify_start
             await handle_verify_start(start, state, token)
             return
+        if start.text and start.text.startswith('/start login_'):
+            code = start.text.split('login_', 1)[1].strip()
+            from services.bot.client import CoreClient
+            try:
+                await CoreClient().confirm_bot_login(start.from_user.id, code)
+                await User.message_answer(start, "Вход на сайте подтверждён. Вернитесь в браузер.")
+            except Exception:
+                await User.message_answer(start, "Не удалось подтвердить вход. Ссылка устарела или уже использована.")
+            return
+        if start.text and start.text.strip() == '/start share_contact':
+            await User._get_t_phone(start, state)
+            return
         userData = await User._search_user(start.from_user.id)
         await User.__get_bot_command(start.bot)
         if not userData:
@@ -140,6 +152,15 @@ class User (BaseHandler):
     @staticmethod
     async def set_t_phone(message : types.Message, state : FSMContext):
         await DB_users.set_t_phone(message.from_user.id, message.contact.phone_number)
+        try:
+            from services.bot.client import CoreClient
+            await CoreClient().sync_contact(
+                acting_user_id=message.from_user.id,
+                phone=message.contact.phone_number,
+                name=message.from_user.full_name,
+            )
+        except Exception:
+            pass
         await User.message_answer(message, "Ваш контакт добавлен", reply_markup=types.ReplyKeyboardRemove())
         await event_dispatcher.dispatch('new_set_t_phone', call=message, state = state)
         await User.start(message, state)
