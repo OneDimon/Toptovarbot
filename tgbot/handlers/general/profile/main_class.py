@@ -34,8 +34,8 @@ async def build_profile_text(user_id: int) -> str:
     rating_cache = await ReviewsDatabase.get_rating(user_id)
 
     name = user["name"] if user else f"Пользователь {user_id}"
-    city = (user.get("city") or "не указан"
-    org  = (user.get("organization") or ""
+    city = (user.get("city") if user else None) or "не указан"
+    org = (user.get("organization") if user else None) or ""
     status = ref_data.get("status") if ref_data else "ASSISTANT"
     status_emoji = STATUS_EMOJI.get(status, "👤")
     balance = ref_data.get("balance") if ref_data else 0
