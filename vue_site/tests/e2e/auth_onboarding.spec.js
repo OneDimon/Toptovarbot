@@ -40,7 +40,7 @@ test.describe('TOV-020: Auth, Navigation & Onboarding (steps 03-05)', () => {
 
     await page.goto('/profile')
     if (!isMiniApp) {
-      await expect(page).toHaveURL(/\/login\?redirect=%2Fprofile/)
+      await expect(page).toHaveURL(/\/login\?redirect=(%2F|\/)profile/)
       await loginViaBotLogin(page, userId)
     }
 
@@ -86,7 +86,7 @@ test.describe('TOV-020: Auth, Navigation & Onboarding (steps 03-05)', () => {
 
     await page.goto('/profile')
     if (!isMiniApp) {
-      await expect(page).toHaveURL(/\/login\?redirect=%2Fprofile/)
+      await expect(page).toHaveURL(/\/login\?redirect=(%2F|\/)profile/)
     }
   })
 })

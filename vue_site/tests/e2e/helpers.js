@@ -45,7 +45,7 @@ function confirmBotLogin(code, userId) {
   })
   const escaped = payload.replace(/'/g, `'\\''`)
   return runSsh(
-    `curl -fsS -X POST http://127.0.0.1:8100/internal/v1/auth/bot-login/confirm -H "Content-Type: application/json" -d '${escaped}'`
+    `bash -c 'set -a; . /etc/toptovar/core.env; set +a; curl -fsS -X POST http://127.0.0.1:8100/internal/v1/auth/bot-login/confirm -H "Authorization: Bearer $CORE_SERVICE_TOKEN" -H "X-TT-Acting-User: ${Number(userId)}" -H "Content-Type: application/json" -d '\''${escaped}'\'''`
   )
 }
 
