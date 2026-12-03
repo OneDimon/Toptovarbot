@@ -10,8 +10,11 @@ from core.users.operations import (
     update_city,
     update_role,
 )
+from core.users.roles import get_role_settings, update_loader_settings
 from core.users.schemas import (
+    LoaderLocationUpdate,
     OnboardingRequest,
+    RoleSettingsResponse,
     SyncContactRequest,
     UpdateCityRequest,
     UpdateRoleRequest,
@@ -34,6 +37,29 @@ def get_me(
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         return get_user_profile(conn, session.user_id)
+
+
+@public_router.get("/me/roles", response_model=RoleSettingsResponse)
+def get_my_role_settings(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> RoleSettingsResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return get_role_settings(conn, session.user_id)
+
+
+@public_router.put(
+    "/me/roles/loader",
+    response_model=RoleSettingsResponse,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def put_my_loader_settings(
+    payload: LoaderLocationUpdate,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> RoleSettingsResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return update_loader_settings(conn, session.user_id, payload)
 
 
 @public_router.post(

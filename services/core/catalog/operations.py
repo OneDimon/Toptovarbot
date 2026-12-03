@@ -85,9 +85,11 @@ def get_contacts_by_link(
     conn: Connection,
     link: str,
     repo: CatalogRepository | None = None,
+    *,
+    buyer_id: int | None = None,
 ) -> ContactsByLinkResponse:
     repository = repo or CatalogRepository()
-    record = repository.get_search_by_link(conn, link=link)
+    record = repository.get_search_by_link(conn, link=link, buyer_id=buyer_id)
     if record is None:
         return ContactsByLinkResponse(link=link, category=None, sellers=[])
 

@@ -4,8 +4,7 @@
       <router-link to="/" class="tt-brand">Toptovar</router-link>
       <nav class="tt-desktop-nav" aria-label="Основная навигация">
         <router-link to="/" class="tt-nav-link" exact-active-class="is-active">Кабинет</router-link>
-        <router-link to="/catalog" class="tt-nav-link" active-class="is-active">Каталог</router-link>
-        <router-link to="/profile" class="tt-nav-link" active-class="is-active">Профиль</router-link>
+        <router-link to="/profile" class="tt-nav-link" active-class="is-active">Настройки</router-link>
         <router-link to="/about" class="tt-nav-link" active-class="is-active">О сервисе</router-link>
       </nav>
     </header>
@@ -22,8 +21,7 @@
       aria-label="Мобильная навигация"
     >
       <router-link to="/" class="tt-mobile-link" exact-active-class="is-active">Кабинет</router-link>
-      <router-link to="/catalog" class="tt-mobile-link" active-class="is-active">Каталог</router-link>
-      <router-link to="/profile" class="tt-mobile-link" active-class="is-active">Профиль</router-link>
+      <router-link to="/profile" class="tt-mobile-link" active-class="is-active">Настройки</router-link>
       <router-link to="/about" class="tt-mobile-link" active-class="is-active">О сервисе</router-link>
     </nav>
   </div>
@@ -172,7 +170,7 @@ export default {
   bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));

@@ -6,6 +6,7 @@ import pytest
 
 from core.app import create_app
 from core.db import DatabasePool
+from core.devtools.sign_init_data import build_init_data
 from core.migrate import apply_migrations
 from core.survey.api import (
     internal_router as survey_internal_router,
@@ -42,17 +43,86 @@ def clean_tables() -> None:
 @pytest.fixture()
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("CORE_ENV", "test")
+    monkeypatch.setenv("BOT_TOKEN", BOT_TOKEN)
     monkeypatch.setenv("CORE_SERVICE_TOKEN", "test-service-token")
     monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:00:00+00:00")
     pool = DatabasePool(_test_dsn())
     app = create_app(pool)
     app.include_router(survey_public_router)
     app.include_router(survey_internal_router)
-    with TestClient(app) as c:
+    with TestClient(app, base_url="https://testserver") as c:
         yield c
 
 
 HEADERS = {"Authorization": "Bearer test-service-token"}
+BOT_TOKEN = "test-survey-bot-token"
+
+
+def _login_buyer(client: TestClient, buyer_id: int = 990000000101, city: str | None = "Москва") -> str:
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute(
+            """
+            INSERT INTO users (user_id, city, tfone, offerta, active_role, rights)
+            VALUES (%s, %s, '+12025550123', TRUE, 'loader', 'user')
+            ON CONFLICT (user_id) DO UPDATE SET city = EXCLUDED.city,
+                tfone = EXCLUDED.tfone, offerta = EXCLUDED.offerta
+            """,
+            (buyer_id, city),
+        )
+    resp = client.post("/api/v1/auth/telegram-webapp", json={
+        "init_data": build_init_data(user_id=buyer_id, bot_token=BOT_TOKEN),
+    })
+    assert resp.status_code == 200
+    return resp.cookies["tt_csrf"]
+
+
+def test_role_settings_gate_survey_without_switching_active_role(client: TestClient) -> None:
+    csrf = _login_buyer(client, buyer_id=990000000105, city=None)
+    headers = {"X-TT-CSRF": csrf}
+    payload = {"product_name": "Test product", "status": "draft"}
+    assert client.post("/api/v1/surveys", json=payload, headers=headers).status_code == 403
+    assert client.get("/api/v1/surveys/seller/requests").status_code == 403
+    assert client.patch("/api/v1/me/city", json={"city": "Казань"}, headers=headers).status_code == 200
+
+    created = client.post("/api/v1/surveys", json=payload, headers=headers)
+    assert created.status_code == 200
+    result_url = f"/api/v1/surveys/by-hash/{created.json()['result_hash']}"
+    assert client.get(result_url).status_code == 200
+    assert client.get("/api/v1/surveys/seller/requests").status_code == 403
+
+    _login_buyer(client, buyer_id=990000000106)
+    assert client.get(result_url).status_code == 403
+
+
+def test_ready_buyer_can_start_survey_using_catalog_sellers(client: TestClient) -> None:
+    buyer_id, seller_id = 990000000107, 990000000108
+    csrf = _login_buyer(client, buyer_id=buyer_id)
+    category_name = 'Тест категории для опроса'
+    with psycopg.connect(_test_dsn()) as conn:
+        category = conn.execute(
+            """
+            INSERT INTO categories_product (category_one, category_two, category_three)
+            VALUES ('Тест', 'Опрос', %s)
+            ON CONFLICT (category_three) DO UPDATE SET category_two = EXCLUDED.category_two
+            RETURNING id
+            """,
+            (category_name,),
+        ).fetchone()
+        assert category is not None
+        conn.execute("INSERT INTO users (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (seller_id,))
+        conn.execute("DELETE FROM product WHERE user_id IN (%s, %s)", (buyer_id, seller_id))
+        conn.execute(
+            "INSERT INTO product (user_id, name, category_three) VALUES (%s, 'Товар', %s), (%s, 'Товар', %s)",
+            (buyer_id, category_name, seller_id, category_name),
+        )
+
+    response = client.post("/api/v1/surveys", headers={"X-TT-CSRF": csrf}, json={
+        "product_name": "Товар из справочника", "category_id": category[0], "status": "active",
+    })
+    assert response.status_code == 200
+    assert response.json()["assigned_sellers_count"] == 1
+    seller_requests = client.get(f"/internal/v1/surveys/seller/{seller_id}/requests", headers=HEADERS)
+    assert seller_requests.json()[0]["survey_id"] == response.json()["id"]
 
 
 def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> None:
@@ -205,6 +275,7 @@ def test_seller_four_response_types_and_forbidden_for_other_seller(
     assert r4.status_code == 200
 
     # Совместимость /catalog/?hash=...
+    _login_buyer(client)
     by_hash = client.get(f"/api/v1/surveys/by-hash/{survey['result_hash']}")
     assert by_hash.status_code == 200
     data = by_hash.json()
@@ -244,6 +315,7 @@ def test_outbox_15m_intermediate_and_30m_final_with_fake_now(
     assert p30["processed_count"] == 1
     assert p30["events"][0]["event_type"] == "survey.final_results"
 
+    _login_buyer(client)
     res = client.get(f"/api/v1/surveys/by-hash/{survey['result_hash']}").json()
     assert res["survey"]["status"] == "completed"
     assert res["survey"]["intermediate_notified_at"] is not None

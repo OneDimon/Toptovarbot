@@ -20,6 +20,7 @@ from core.survey.schemas import (
     SurveyResponse,
     SurveyResultsResponse,
 )
+from core.users.roles import require_ready_role
 
 public_router = APIRouter(prefix="/api/v1/surveys", tags=["surveys"])
 internal_router = APIRouter(
@@ -41,6 +42,7 @@ def public_create_survey(
 ) -> SurveyResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
         return create_survey(conn, buyer_id=session.user_id, payload=payload)
 
 
@@ -56,6 +58,7 @@ def public_cancel_survey(
 ) -> SurveyResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
         return cancel_survey(conn, survey_id=survey_id, buyer_id=session.user_id)
 
 
@@ -67,6 +70,7 @@ def public_seller_requests(
 ) -> list[SellerAssignmentItem]:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
         return get_seller_requests(conn, seller_id=session.user_id, status=status)
 
 
@@ -83,6 +87,7 @@ def public_respond_assignment(
 ) -> SellerResponseOut:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
         return respond_to_assignment(
             conn,
             assignment_id=assignment_id,
@@ -95,10 +100,12 @@ def public_respond_assignment(
 def public_results_by_hash(
     result_hash: str,
     request: Request,
+    session: SessionUser = Depends(get_current_session),
 ) -> SurveyResultsResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        return get_survey_results(conn, result_hash=result_hash)
+        require_ready_role(conn, session.user_id, "buyer")
+        return get_survey_results(conn, result_hash=result_hash, buyer_id=session.user_id)
 
 
 @public_router.get("/{survey_id}/results", response_model=SurveyResultsResponse)
@@ -109,10 +116,8 @@ def public_results_by_id(
 ) -> SurveyResultsResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        res = get_survey_results(conn, survey_id=survey_id)
-        if res.survey.buyer_id != session.user_id:
-            raise CoreError("forbidden", "Forbidden", status_code=403)
-        return res
+        require_ready_role(conn, session.user_id, "buyer")
+        return get_survey_results(conn, survey_id=survey_id, buyer_id=session.user_id)
 
 
 @internal_router.post("", response_model=SurveyResponse)

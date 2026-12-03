@@ -30,6 +30,7 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
+import { apiClient, normalizeApiError } from '../../shared/api/client'
 
 const form = reactive({
   category_id: null,
@@ -44,22 +45,15 @@ async function sendSurvey(status) {
   submitting.value = true
   error.value = ''
   try {
-    const res = await fetch('/api/v1/surveys', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        category_id: form.category_id || null,
-        product_name: form.product_name,
-        photo_url: form.photo_url || null,
-        status
-      })
+    const { data } = await apiClient.post('/api/v1/surveys', {
+      category_id: form.category_id || null,
+      product_name: form.product_name,
+      photo_url: form.photo_url || null,
+      status
     })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data?.error?.message || 'Ошибка создания опроса')
     createdSurvey.value = data
   } catch (e) {
-    error.value = e.message
+    error.value = normalizeApiError(e).message
   } finally {
     submitting.value = false
   }
@@ -73,15 +67,10 @@ async function cancelDraft() {
   submitting.value = true
   error.value = ''
   try {
-    const res = await fetch(`/api/v1/surveys/${createdSurvey.value.id}/cancel`, {
-      method: 'POST',
-      credentials: 'include'
-    })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data?.error?.message || 'Ошибка отмены')
+    const { data } = await apiClient.post(`/api/v1/surveys/${createdSurvey.value.id}/cancel`)
     createdSurvey.value = data
   } catch (e) {
-    error.value = e.message
+    error.value = normalizeApiError(e).message
   } finally {
     submitting.value = false
   }

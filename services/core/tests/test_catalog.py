@@ -6,6 +6,7 @@ from psycopg.rows import dict_row
 import pytest
 
 from core.catalog.api import router as catalog_router
+from core.app import create_app
 from core.catalog.operations import (
     find_sellers_by_category,
     get_contacts_by_link,
@@ -13,6 +14,7 @@ from core.catalog.operations import (
 )
 from core.catalog.schemas import SellersByCategoryRequest
 from core.db import DatabasePool
+from core.devtools.sign_init_data import build_init_data
 from core.migrate import apply_migrations
 
 
@@ -195,3 +197,47 @@ def test_catalog_api_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["items"][0]["category_three"] == "Чехлы"
+
+
+def test_catalog_requires_ready_buyer_and_scopes_search_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    bot_token = "test-catalog-bot-token"
+    monkeypatch.setenv("BOT_TOKEN", bot_token)
+    dsn = _test_dsn()
+    with psycopg.connect(dsn) as conn:
+        conn.execute(
+            """
+            INSERT INTO users (user_id, city, tfone, offerta, rights)
+            VALUES (910011, NULL, '+12025550123', TRUE, 'user'),
+                   (910012, 'Москва', '+12025550124', TRUE, 'user')
+            ON CONFLICT (user_id) DO UPDATE SET city = EXCLUDED.city,
+                tfone = EXCLUDED.tfone, offerta = EXCLUDED.offerta
+            """
+        )
+
+    with TestClient(create_app(DatabasePool(dsn)), base_url="https://testserver") as client:
+        categories_url = "/api/v1/catalog/categories/search"
+        assert client.get(categories_url).status_code == 401
+
+        def login(user_id: int) -> str:
+            resp = client.post("/api/v1/auth/telegram-webapp", json={
+                "init_data": build_init_data(user_id=user_id, bot_token=bot_token),
+            })
+            assert resp.status_code == 200
+            return resp.cookies["tt_csrf"]
+
+        headers = {"X-TT-CSRF": login(910011)}
+        assert client.get(categories_url).status_code == 403
+        assert client.patch("/api/v1/me/city", json={"city": "Казань"}, headers=headers).status_code == 200
+        assert client.get(categories_url, params={"q": "чехлы"}).status_code == 200
+        search = client.post("/api/v1/catalog/sellers/search", headers=headers, json={
+            "category_three": "Чехлы", "save_history": True, "buyer_id": 910012,
+        })
+        assert search.status_code == 200
+        link = search.json()["link"]
+        assert link
+        matching = client.get("/api/v1/catalog/contacts", params={"link": link}).json()
+        assert matching["sellers"][0]["user_id"] == 910002
+
+        login(910012)
+        unrelated = client.get("/api/v1/catalog/contacts", params={"link": link}).json()
+        assert unrelated["sellers"] == []

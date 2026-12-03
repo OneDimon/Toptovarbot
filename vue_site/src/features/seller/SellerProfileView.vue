@@ -1,10 +1,10 @@
 <template>
   <section class="seller-profile">
-    <h1>Профиль продавца</h1>
+    <h1 v-if="!embedded">Профиль продавца</h1>
 
     <p v-if="loading">Загрузка профиля...</p>
-    <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
-    <p v-if="successMessage" class="success">{{ successMessage }}</p>
+    <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+    <p v-if="successMessage" class="success" role="status">{{ successMessage }}</p>
 
     <div v-if="!loading" class="sections">
       <!-- Организация -->
@@ -23,13 +23,13 @@
       <div class="card">
         <h2>Локация</h2>
         <form @submit.prevent="saveLocation">
-          <label>Рынок <input v-model.trim="location.name_of_place" type="text" maxlength="50" /></label>
-          <label>Сектор <input v-model.trim="location.sector" type="text" maxlength="50" /></label>
-          <label>Здание <input v-model.trim="location.building" type="text" maxlength="50" /></label>
-          <label>Этаж <input v-model.trim="location.floar" type="text" maxlength="50" /></label>
-          <label>Ряд <input v-model.trim="location.line" type="text" maxlength="50" /></label>
-          <label>Место <input v-model.trim="location.place" type="text" maxlength="50" /></label>
-          <label>Адрес <input v-model.trim="location.address" type="text" maxlength="50" /></label>
+          <label>Рынок <input v-model.trim="location.name_of_place" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Сектор <input v-model.trim="location.sector" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Здание <input v-model.trim="location.building" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Этаж <input v-model.trim="location.floar" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Ряд <input v-model.trim="location.line" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Место <input v-model.trim="location.place" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>Адрес <input v-model.trim="location.address" type="text" maxlength="50" :disabled="saving" /></label>
           <button type="submit" :disabled="saving">Сохранить локацию</button>
         </form>
 
@@ -38,7 +38,7 @@
             Фото точки (JPEG, PNG, WEBP до 10 МБ)
             <input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadPhoto" />
           </label>
-          <p v-if="location.photo_media_id">Загружено фото: {{ location.photo_media_id }}</p>
+          <p v-if="location.photo_media_id || location.photo">Фото загружено</p>
         </div>
       </div>
 
@@ -46,7 +46,7 @@
       <div class="card">
         <h2>Контакты</h2>
         <form class="contact-add" @submit.prevent="addContact">
-          <select v-model="newContact.contacts_type">
+          <select v-model="newContact.contacts_type" aria-label="Тип контакта">
             <option value="telegram">Telegram</option>
             <option value="whatsapp_link">WhatsApp</option>
             <option value="admin_vk_link">ВКонтакте</option>
@@ -55,6 +55,7 @@
             v-model.trim="newContact.contacts"
             type="text"
             maxlength="50"
+            aria-label="Контакт продавца"
             placeholder="@username, +79991234567 или https://vk.com/..."
             required
           />
@@ -65,18 +66,18 @@
           <li v-for="c in contacts" :key="c.id" class="contact-item">
             <template v-if="editingContactId === c.id">
               <span>{{ labelForType(c.contacts_type) }}:</span>
-              <input v-model.trim="editingContactValue" type="text" maxlength="50" />
-              <button type="button" @click="saveContactEdit(c.id)">Сохранить</button>
+              <input v-model.trim="editingContactValue" type="text" maxlength="50" aria-label="Новое значение контакта" />
+              <button type="button" :disabled="saving" @click="saveContactEdit(c.id)">Сохранить</button>
               <button type="button" @click="cancelContactEdit">Отмена</button>
             </template>
             <template v-else-if="confirmDeleteId === c.id">
-              <span>Удалить {{ labelForType(c.contacts_type) }} ({{ c.contacts }})?</span>
-              <button type="button" @click="confirmDeleteContact(c.id)">Да, удалить</button>
+              <span>Удалить {{ labelForType(c.contacts_type) }} ({{ c.contacts || 'значение не указано' }})?</span>
+              <button type="button" :disabled="saving" @click="confirmDeleteContact(c.id)">Да, удалить</button>
               <button type="button" @click="confirmDeleteId = null">Отмена</button>
             </template>
             <template v-else>
-              <span>{{ labelForType(c.contacts_type) }}: {{ c.contacts }}</span>
-              <button type="button" @click="startContactEdit(c)">Редактировать</button>
+              <span>{{ labelForType(c.contacts_type) }}: {{ c.contacts || 'Не указан' }}</span>
+              <button v-if="contactLabels.has(c.contacts_type)" type="button" @click="startContactEdit(c)">Редактировать</button>
               <button type="button" @click="confirmDeleteId = c.id">Удалить</button>
             </template>
           </li>
@@ -87,8 +88,15 @@
 </template>
 
 <script setup>
+/* eslint-env vue/setup-compiler-macros */
 import { onMounted, reactive, ref } from 'vue';
 import { generateUuid } from '@/shared/api/client';
+
+const props = defineProps({
+  embedded: { type: Boolean, default: false },
+  initialProfile: { type: Object, default: null },
+});
+const emit = defineEmits(['saved']);
 
 const loading = ref(true);
 const saving = ref(false);
@@ -104,6 +112,7 @@ const location = reactive({
   line: '',
   place: '',
   address: '',
+  photo: '',
   photo_media_id: null,
 });
 
@@ -123,11 +132,14 @@ function getCsrfToken() {
   return match ? decodeURIComponent(match[1]) : '';
 }
 
+const contactLabels = new Map([
+  ['telegram', 'Telegram'],
+  ['whatsapp_link', 'WhatsApp'],
+  ['admin_vk_link', 'ВКонтакте'],
+]);
+
 function labelForType(type) {
-  if (type === 'telegram') return 'Telegram';
-  if (type === 'whatsapp_link') return 'WhatsApp';
-  if (type === 'admin_vk_link') return 'ВКонтакте';
-  return type;
+  return contactLabels.get(type) || 'Неизвестный тип контакта';
 }
 
 async function apiRequest(url, options = {}) {
@@ -153,26 +165,29 @@ async function apiRequest(url, options = {}) {
 async function loadProfile() {
   loading.value = true;
   try {
-    const data = await apiRequest('/api/v1/seller/profile');
+    const data = props.initialProfile || await apiRequest('/api/v1/seller/profile');
     organization.value = data.organization || '';
-    if (data.location) {
-      Object.assign(location, {
-        name_of_place: data.location.name_of_place || '',
-        sector: data.location.sector || '',
-        building: data.location.building || '',
-        floar: data.location.floar || '',
-        line: data.location.line || '',
-        place: data.location.place || '',
-        address: data.location.address || '',
-        photo_media_id: data.location.photo_media_id || null,
-      });
-    }
+    if (data.location) showLocation(data.location);
     contacts.value = data.contacts || [];
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
     loading.value = false;
   }
+}
+
+function showLocation(savedLocation) {
+  Object.assign(location, {
+    name_of_place: savedLocation.name_of_place || '',
+    sector: savedLocation.sector || '',
+    building: savedLocation.building || '',
+    floar: savedLocation.floar || '',
+    line: savedLocation.line || '',
+    place: savedLocation.place || '',
+    address: savedLocation.address || '',
+    photo: savedLocation.photo || '',
+    photo_media_id: savedLocation.photo_media_id || null,
+  });
 }
 
 async function saveOrganization() {
@@ -184,6 +199,7 @@ async function saveOrganization() {
       body: JSON.stringify({ organization: organization.value }),
     });
     successMessage.value = 'Организация сохранена';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -192,23 +208,25 @@ async function saveOrganization() {
 }
 
 async function saveLocation() {
+  if (saving.value) return;
   saving.value = true;
   try {
     const updated = await apiRequest('/api/v1/seller/location', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name_of_place: location.name_of_place || null,
-        sector: location.sector || null,
-        building: location.building || null,
-        floar: location.floar || null,
-        line: location.line || null,
-        place: location.place || null,
-        address: location.address || null,
+        name_of_place: location.name_of_place,
+        sector: location.sector,
+        building: location.building,
+        floar: location.floar,
+        line: location.line,
+        place: location.place,
+        address: location.address,
       }),
     });
-    location.photo_media_id = updated.photo_media_id || location.photo_media_id;
+    showLocation(updated);
     successMessage.value = 'Локация сохранена';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -229,6 +247,7 @@ async function uploadPhoto(event) {
     });
     location.photo_media_id = res.id;
     successMessage.value = 'Фото загружено';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -256,6 +275,7 @@ async function addContact() {
     contacts.value.push(created);
     if (JSON.stringify(newContact) === body) newContact.contacts = '';
     successMessage.value = 'Контакт добавлен';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -286,6 +306,7 @@ async function saveContactEdit(contactId) {
     if (idx !== -1) contacts.value[idx] = updated;
     cancelContactEdit();
     successMessage.value = 'Контакт обновлён';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -300,6 +321,7 @@ async function confirmDeleteContact(contactId) {
     contacts.value = contacts.value.filter((c) => c.id !== contactId);
     confirmDeleteId.value = null;
     successMessage.value = 'Контакт удалён';
+    emit('saved');
   } catch (err) {
     errorMessage.value = err.message;
   } finally {
@@ -309,3 +331,84 @@ async function confirmDeleteContact(contactId) {
 
 onMounted(loadProfile);
 </script>
+
+<style scoped>
+.sections {
+  display: grid;
+  gap: 16px;
+}
+
+.card {
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+input,
+select {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+button {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.photo-upload { margin-top: 12px; }
+.contact-list { margin: 12px 0 0; padding: 0; }
+.contact-list:empty { display: none; }
+.contact-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid #e2e8f0;
+  overflow-wrap: anywhere;
+}
+.contact-item span { flex: 1 1 160px; }
+.contact-item input { width: auto; flex: 1 1 125px; }
+.error { color: #b91c1c; }
+.success { color: #065f46; }
+</style>

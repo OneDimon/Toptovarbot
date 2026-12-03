@@ -47,6 +47,7 @@
 
 <script setup>
 import { ref } from 'vue';
+import { apiClient, normalizeApiError } from '../../shared/api/client';
 
 const query = ref('');
 const categories = ref([]);
@@ -59,15 +60,12 @@ async function searchCategories() {
   loading.value = true;
   error.value = '';
   try {
-    const params = new URLSearchParams({ q: query.value.trim() });
-    const res = await fetch(`/api/v1/catalog/categories/search?${params.toString()}`);
-    if (!res.ok) {
-      throw new Error(`Ошибка поиска категорий (${res.status})`);
-    }
-    const data = await res.json();
+    const { data } = await apiClient.get('/api/v1/catalog/categories/search', {
+      params: { q: query.value.trim() },
+    });
     categories.value = data.items || [];
   } catch (err) {
-    error.value = err.message || 'Не удалось выполнить поиск';
+    error.value = normalizeApiError(err).message;
   } finally {
     loading.value = false;
   }
@@ -78,22 +76,14 @@ async function selectCategory(cat) {
   loading.value = true;
   error.value = '';
   try {
-    const res = await fetch('/api/v1/catalog/sellers/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        category_one: cat.category_one,
-        category_two: cat.category_two,
-        category_three: cat.category_three,
-      }),
+    const { data } = await apiClient.post('/api/v1/catalog/sellers/search', {
+      category_one: cat.category_one,
+      category_two: cat.category_two,
+      category_three: cat.category_three,
     });
-    if (!res.ok) {
-      throw new Error(`Ошибка загрузки продавцов (${res.status})`);
-    }
-    const data = await res.json();
     sellers.value = data.sellers || [];
   } catch (err) {
-    error.value = err.message || 'Не удалось загрузить продавцов';
+    error.value = normalizeApiError(err).message;
   } finally {
     loading.value = false;
   }

@@ -37,12 +37,29 @@ def client(monkeypatch):
             cur.execute("DELETE FROM core_idempotency WHERE operation = 'publish_product'")
             cur.execute("DELETE FROM product WHERE user_id IN (%s, %s)", (SELLER_NO_SUB, SELLER_WITH_SUB))
             cur.execute("DELETE FROM core_sessions WHERE user_id IN (%s, %s)", (SELLER_NO_SUB, SELLER_WITH_SUB))
+            cur.execute("DELETE FROM location WHERE user_id IN (%s, %s)", (SELLER_NO_SUB, SELLER_WITH_SUB))
+            cur.execute("DELETE FROM contacts WHERE user_id IN (%s, %s)", (SELLER_NO_SUB, SELLER_WITH_SUB))
             cur.execute("DELETE FROM users WHERE user_id IN (%s, %s)", (SELLER_NO_SUB, SELLER_WITH_SUB))
             cur.execute(
                 """
-                INSERT INTO users (user_id, active_role, rights, subscription)
-                VALUES (%s, 'seller', 'user', FALSE),
-                       (%s, 'seller', 'user', TRUE)
+                INSERT INTO users (user_id, active_role, rights, subscription, offerta, tfone, organization)
+                VALUES (%s, 'buyer', 'user', FALSE, TRUE, '+12025550123', 'Тестовый продавец'),
+                       (%s, 'buyer', 'user', TRUE, TRUE, '+12025550124', 'Тестовый продавец')
+                """,
+                (SELLER_NO_SUB, SELLER_WITH_SUB),
+            )
+            cur.execute(
+                """
+                INSERT INTO location (user_id, name_of_place, sector, building, floar, line, place, address)
+                VALUES (%s, 'Тестовый рынок', 'А', '1', '2', '3', '4', 'Тестовая улица, 4'),
+                       (%s, 'Тестовый рынок', 'Б', '1', '2', '3', '5', 'Тестовая улица, 4')
+                """,
+                (SELLER_NO_SUB, SELLER_WITH_SUB),
+            )
+            cur.execute(
+                """
+                INSERT INTO contacts (user_id, contacts_type, contacts)
+                VALUES (%s, 'telegram', '@qa_seller_one'), (%s, 'telegram', '@qa_seller_two')
                 """,
                 (SELLER_NO_SUB, SELLER_WITH_SUB),
             )
@@ -77,6 +94,22 @@ def _product_payload(**overrides):
     }
     base.update(overrides)
     return base
+
+
+def test_seller_cannot_publish_after_removing_last_contact(client):
+    tc, _ = client
+    csrf = _login_webapp(tc, SELLER_NO_SUB)
+    contact = tc.get("/api/v1/seller/contacts").json()[0]
+    deleted = tc.delete(f"/api/v1/seller/contacts/{contact['id']}", headers={"X-TT-CSRF": csrf})
+    assert deleted.status_code == 204
+
+    attempted = tc.post(
+        "/api/v1/products/publish",
+        json=_product_payload(),
+        headers={"X-TT-CSRF": csrf, "Idempotency-Key": "pub-seller-incomplete"},
+    )
+    assert attempted.status_code == 403
+    assert tc.get("/api/v1/products").status_code == 403
 
 
 def test_cat_03_create_product_and_price_validation(client):

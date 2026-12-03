@@ -12,6 +12,7 @@ from core.users.schemas import (
     UpdateCityRequest,
     UpdateRoleRequest,
     UserProfileResponse,
+    is_valid_city,
 )
 
 T = TypeVar("T")
@@ -148,6 +149,17 @@ def get_user_profile(conn: Connection, user_id: int) -> UserProfileResponse:
     )
 
 
+def _validate_city(city: str) -> str:
+    value = city.strip()
+    if not is_valid_city(value):
+        raise CoreError(
+            code="validation_error",
+            message="Введите корректное название города",
+            status_code=422,
+        )
+    return value
+
+
 def apply_onboarding(
     conn: Connection,
     user_id: int,
@@ -156,28 +168,27 @@ def apply_onboarding(
 ) -> UserProfileResponse:
     def _op() -> dict[str, Any]:
         ensure_user_exists(conn, user_id)
-        city_val: str | None = None
-        if payload.city is not None:
-            city_val = payload.city.strip()
-            if not city_val:
-                raise CoreError(
-                    code="validation_error",
-                    message="City cannot be empty",
-                    status_code=422,
-                )
+        city_val = _validate_city(payload.city) if payload.city is not None else None
 
-        phone_val = payload.phone.strip() if payload.phone else None
         with conn.cursor() as cur:
+            if payload.phone is not None:
+                cur.execute("SELECT tfone FROM users WHERE user_id = %s FOR NO KEY UPDATE", (user_id,))
+                phone = (cur.fetchone()["tfone"] or "").strip()
+                if not phone or phone != payload.phone.strip():
+                    raise CoreError(
+                        code="contact_not_confirmed",
+                        message="Поделитесь своим номером телефона через Telegram",
+                        status_code=422,
+                    )
             cur.execute(
                 """
                 UPDATE users
                 SET offerta = CASE WHEN %s THEN TRUE ELSE offerta END,
-                    tfone = COALESCE(%s, tfone),
                     city = COALESCE(%s, city),
                     active_role = COALESCE(%s, active_role)
                 WHERE user_id = %s
                 """,
-                (payload.offerta, phone_val, city_val, payload.role, user_id),
+                (payload.offerta, city_val, payload.role, user_id),
             )
         if payload.sponsor_code:
             assign_first_sponsor(conn, user_id, payload.sponsor_code)
@@ -224,13 +235,7 @@ def update_city(
     payload: UpdateCityRequest,
     idempotency_key: str = "",
 ) -> UserProfileResponse:
-    city_val = payload.city.strip()
-    if not city_val:
-        raise CoreError(
-            code="validation_error",
-            message="City cannot be empty",
-            status_code=422,
-        )
+    city_val = _validate_city(payload.city)
 
     def _op() -> dict[str, Any]:
         ensure_user_exists(conn, user_id)

@@ -131,7 +131,7 @@ class BotTestDriver:
         await self.dp.feed_update(self.bot, update)
         return list(self.session.calls)
 
-    async def contact(self, phone: str) -> list[RecordedCall]:
+    async def contact(self, phone: str, *, owner_id: Optional[int] = None) -> list[RecordedCall]:
         self.session.clear()
         msg = types.Message(
             message_id=self._next_message_id(),
@@ -141,7 +141,7 @@ class BotTestDriver:
             contact=types.Contact(
                 phone_number=phone,
                 first_name=self.first_name,
-                user_id=self.tg_id,
+                user_id=self.tg_id if owner_id is None else owner_id,
             ),
         )
         update = types.Update(update_id=self._next_update_id(), message=msg)

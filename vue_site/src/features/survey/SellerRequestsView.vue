@@ -38,6 +38,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { apiClient, normalizeApiError } from '../../shared/api/client'
 
 const requests = ref([])
 const drafts = reactive({})
@@ -48,9 +49,7 @@ async function loadRequests() {
   loading.value = true
   error.value = ''
   try {
-    const res = await fetch('/api/v1/surveys/seller/requests', { credentials: 'include' })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data?.error?.message || 'Ошибка загрузки')
+    const { data } = await apiClient.get('/api/v1/surveys/seller/requests')
     requests.value = data
     for (const item of data) {
       if (!drafts[item.assignment_id]) {
@@ -66,7 +65,7 @@ async function loadRequests() {
       }
     }
   } catch (e) {
-    error.value = e.message
+    error.value = normalizeApiError(e).message
   } finally {
     loading.value = false
   }
@@ -84,17 +83,12 @@ async function submitResponse(assignmentId) {
   } else if (d.response_type === 'similar') {
     payload.analogs = [{ name: d.analog_name, price: d.analog_price }]
   }
-  const res = await fetch(`/api/v1/surveys/assignments/${assignmentId}/respond`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(payload)
-  })
-  if (res.ok) {
+  error.value = ''
+  try {
+    await apiClient.post(`/api/v1/surveys/assignments/${assignmentId}/respond`, payload)
     await loadRequests()
-  } else {
-    const data = await res.json()
-    error.value = data?.error?.message || 'Ошибка отправки ответа'
+  } catch (e) {
+    error.value = normalizeApiError(e).message
   }
 }
 

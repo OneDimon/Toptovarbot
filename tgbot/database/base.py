@@ -7,6 +7,10 @@ from config_data.config import *
 from psycopg2.extras import RealDictCursor
 
 class BaseDatabase():
+    @staticmethod
+    def connect():
+        return psycopg2.connect(user=USER, password=PASSWORD, host=HOST, port=PORT, database=DATABASE)
+
     async def query_database(self, query, *params, my_error = False):
         result = False
         try:
@@ -23,11 +27,7 @@ class BaseDatabase():
         connection = None
         cursor = None
         try:
-            connection = psycopg2.connect(user=USER,
-                                          password=PASSWORD,
-                                          host=HOST,
-                                          port=PORT,
-                                          database=DATABASE)
+            connection = self.connect()
             cursor = connection.cursor(cursor_factory=RealDictCursor)
 
             # Используем параметризованный запрос для предотвращения SQL-инъекций
@@ -63,6 +63,3 @@ class BaseDatabase():
             print("Запрос выполнен")
         else:
             print("Запрос не выполнен или ответ пустой")
-        
-
-         

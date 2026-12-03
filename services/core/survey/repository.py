@@ -5,6 +5,8 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
+from core.catalog.repository import CatalogRepository
+
 
 def insert_survey(
     conn: psycopg.Connection[Any],
@@ -117,29 +119,50 @@ def find_matching_sellers(
 ) -> list[int]:
     if explicit_seller_ids:
         return sorted({int(sid) for sid in explicit_seller_ids if int(sid) != buyer_id})
+    if category_id is None:
+        return []
 
-    with conn.cursor() as cur:
+    with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """
             SELECT EXISTS (
                 SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'public' AND table_name = 'seller_categories'
-            )
+            ) AS has_seller_categories
             """
         )
-        has_table = bool(cur.fetchone()[0])
-        if not has_table or category_id is None:
-            return []
+        if cur.fetchone()["has_seller_categories"]:
+            cur.execute(
+                """
+                SELECT DISTINCT seller_id
+                FROM seller_categories
+                WHERE category_id = %s AND seller_id <> %s
+                ORDER BY seller_id
+                """,
+                (category_id, buyer_id),
+            )
+            mapped_sellers = [int(row["seller_id"]) for row in cur.fetchall()]
+            if mapped_sellers:
+                return mapped_sellers
+
         cur.execute(
             """
-            SELECT DISTINCT seller_id
-            FROM seller_categories
-            WHERE category_id = %s AND seller_id <> %s
-            ORDER BY seller_id
+            SELECT category_one, category_two, category_three
+            FROM categories_product
+            WHERE id = %s
             """,
-            (category_id, buyer_id),
+            (category_id,),
         )
-        return [int(r[0]) for r in cur.fetchall()]
+        category = cur.fetchone()
+    if category is None:
+        return []
+    seller_ids = CatalogRepository().find_seller_ids_by_category(
+        conn,
+        category_one=category["category_one"] or "",
+        category_two=category["category_two"] or "",
+        category_three=category["category_three"] or "",
+    )
+    return [seller_id for seller_id in seller_ids if seller_id != buyer_id]
 
 
 def create_assignments(

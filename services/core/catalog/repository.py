@@ -107,10 +107,27 @@ class CatalogRepository:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT user_id, name, contact, location
-                FROM users
-                WHERE user_id = ANY(%s)
-                ORDER BY user_id ASC
+                SELECT u.user_id, u.name,
+                       COALESCE(c.contacts, to_jsonb(u) ->> 'contact') AS contact,
+                       COALESCE(l.display_location, to_jsonb(u) ->> 'location') AS location
+                FROM users AS u
+                LEFT JOIN LATERAL (
+                    SELECT TRIM(contacts) AS contacts
+                    FROM contacts
+                    WHERE user_id = u.user_id AND NULLIF(TRIM(contacts), '') IS NOT NULL
+                    ORDER BY id
+                    LIMIT 1
+                ) AS c ON true
+                LEFT JOIN LATERAL (
+                    SELECT NULLIF(CONCAT_WS(', ', NULLIF(TRIM(name_of_place), ''),
+                                            NULLIF(TRIM(address), '')), '') AS display_location
+                    FROM location
+                    WHERE user_id = u.user_id
+                    ORDER BY id DESC
+                    LIMIT 1
+                ) AS l ON true
+                WHERE u.user_id = ANY(%s)
+                ORDER BY u.user_id ASC
                 """,
                 (user_ids,),
             )
@@ -134,17 +151,17 @@ class CatalogRepository:
             )
 
     def get_search_by_link(
-        self, conn: Connection, link: str
+        self, conn: Connection, link: str, buyer_id: int | None = None
     ) -> dict[str, Any] | None:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT category, result, link
                 FROM categories_search
-                WHERE link = %s
+                WHERE link = %s AND (%s::bigint IS NULL OR user_id = %s)
                 ORDER BY id DESC
                 LIMIT 1
                 """,
-                (link.strip(),),
+                (link.strip(), buyer_id, buyer_id),
             )
             return cur.fetchone()

@@ -47,27 +47,6 @@
         </div>
       </div>
 
-      <div class="tt-field">
-        <label class="tt-label" for="onboarding-role">Роль</label>
-        <select id="onboarding-role" v-model="role" class="tt-input" required>
-          <option value="buyer">Покупатель</option>
-          <option value="seller">Продавец</option>
-          <option value="loader">Грузчик</option>
-        </select>
-      </div>
-
-      <div class="tt-field">
-        <label class="tt-label" for="onboarding-city">Город</label>
-        <input
-          id="onboarding-city"
-          v-model.trim="city"
-          type="text"
-          class="tt-input"
-          placeholder="Например, Москва"
-          required
-        />
-      </div>
-
       <label class="tt-checkbox">
         <input v-model="offerta" type="checkbox" required />
         <span>Я принимаю условия оферты и политики обработки данных</span>
@@ -76,7 +55,7 @@
       <button
         type="submit"
         class="tt-btn tt-btn--primary"
-        :disabled="submitting || !offerta || !city"
+        :disabled="submitting || !offerta || !hasPhone"
       >
         {{ submitting ? 'Сохраняем...' : 'Продолжить' }}
       </button>
@@ -102,8 +81,6 @@ export default {
     const router = useRouter()
 
     const canShareContact = canRequestContact()
-    const role = ref((sessionState.user && sessionState.user.role) || 'buyer')
-    const city = ref((sessionState.user && sessionState.user.city) || '')
     const offerta = ref(Boolean(sessionState.user && sessionState.user.offerta))
     const submitting = ref(false)
     const checkingPhone = ref(false)
@@ -139,19 +116,18 @@ export default {
     }
 
     const handleSubmit = async () => {
+      if (submitting.value || !offerta.value || !hasPhone.value) return
       submitting.value = true
       errorMessage.value = ''
       try {
-        await submitOnboarding({
-          offerta: offerta.value,
-          role: role.value,
-          city: city.value
-        })
-        await fetchSession(true)
-        const redirect = typeof route.query.redirect === 'string' && route.query.redirect
-          ? route.query.redirect
-          : '/'
-        await router.replace(redirect)
+        await submitOnboarding({ offerta: offerta.value })
+        const user = await fetchSession(true)
+        if (!user || user.onboarding_required) {
+          errorMessage.value = 'Подтверждение регистрации пока не получено. Проверьте контакт и попробуйте снова.'
+          return
+        }
+        const redirect = route.query.redirect
+        await router.replace(typeof redirect === 'string' && /^\/(?![/\\])/.test(redirect) ? redirect : '/')
       } catch (err) {
         errorMessage.value = (err.normalized && err.normalized.message) || 'Не удалось завершить регистрацию'
       } finally {
@@ -161,8 +137,6 @@ export default {
 
     return {
       canShareContact,
-      role,
-      city,
       offerta,
       submitting,
       checkingPhone,
@@ -215,14 +189,6 @@ export default {
   font-size: 14px;
   font-weight: 600;
   color: #0f172a;
-}
-
-.tt-input {
-  padding: 10px 12px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  font-size: 15px;
-  background: #ffffff;
 }
 
 .tt-phone-actions {

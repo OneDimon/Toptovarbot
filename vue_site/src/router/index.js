@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getInitData, removeTelegramLaunchHash } from '../platform/telegram'
-import { fetchSession, signInWithTelegram } from '../shared/session'
+import { clearSession, fetchSession, signInWithTelegram } from '../shared/session'
+import { getRoleSettings } from '../shared/roleSettings'
 
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
@@ -9,11 +10,9 @@ import ProfileView from '../views/ProfileView.vue'
 import AboutView from '../views/AboutView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
-import MyCatalog from '../views/MyCatalog.vue'
-import ContactsSeller from '../views/ContactsSeller.vue'
 import ReferralUser from '../views/ReferralUser.vue'
+import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
 
-import sellerRoutes from '../features/seller/routes'
 import catalogRoutes from '../features/catalog/routes'
 import publicationRoutes from '../features/publication/routes'
 import surveyRoutes from '../features/survey/routes'
@@ -49,21 +48,21 @@ const routes = [
     component: AboutView
   },
   {
-    path: '/catalog',
-    name: 'MyCatalog',
-    component: MyCatalog
+    path: '/seller/profile',
+    alias: '/seller',
+    redirect: { name: 'Profile', query: { role: 'seller' } }
   },
   {
-    path: '/contact',
-    name: 'ContactsSeller',
-    component: ContactsSeller
+    path: '/surveys/results',
+    name: 'SurveyResultsByHash',
+    component: SurveyResultsView,
+    meta: { requiresAuth: true, requiredRole: 'buyer' }
   },
   {
     path: '/referral',
     name: 'referralUser',
     component: ReferralUser
   },
-  ...sellerRoutes,
   ...catalogRoutes,
   ...publicationRoutes,
   ...surveyRoutes,
@@ -125,6 +124,28 @@ router.beforeEach(async (to) => {
       return { name: 'Onboarding', query: { redirect: next }, replace: true }
     }
     return next
+  }
+
+  if (to.name === 'catalog-search' && typeof to.query.hash === 'string' && to.query.hash) {
+    return { name: 'SurveyResultsByHash', query: { hash: to.query.hash }, replace: true }
+  }
+
+  const { requiredRole } = to.meta
+  if (requiredRole) {
+    try {
+      const roles = await getRoleSettings()
+      if (roles?.[requiredRole]?.ready) return true
+    } catch (error) {
+      if (error.normalized?.status === 401) {
+        clearSession()
+        return { name: 'Login', query: { redirect: to.fullPath }, replace: true }
+      }
+    }
+    return {
+      name: 'Profile',
+      query: { role: requiredRole, required: '1', returnTo: to.fullPath },
+      replace: true
+    }
   }
 
   return true

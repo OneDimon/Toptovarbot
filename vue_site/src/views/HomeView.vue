@@ -1,159 +1,229 @@
 <template>
-  <section class="tt-home">
-    <div class="tt-card">
-      <h1 class="tt-title">Кабинет Toptovar</h1>
-      <p class="tt-subtitle">
-        Добро пожаловать<span v-if="userName">, {{ userName }}</span>!
-      </p>
+  <section class="tt-home" aria-labelledby="cabinet-title">
+    <header class="tt-intro">
+      <h1 id="cabinet-title">Кабинет</h1>
+      <p v-if="userName">{{ userName }}</p>
+    </header>
 
-      <div class="tt-stats">
-        <div class="tt-stat">
-          <span class="tt-stat__label">Текущая роль</span>
-          <span class="tt-stat__value">{{ roleLabel }}</span>
-        </div>
-        <div class="tt-stat">
-          <span class="tt-stat__label">Город</span>
-          <span class="tt-stat__value">{{ userCity || 'Не указан' }}</span>
-        </div>
-      </div>
-    </div>
+    <LoadingState v-if="loading" message="Загружаем настройки ролей" />
+    <ErrorState v-else-if="error" :message="error" @retry="loadRoles" />
 
-    <div class="tt-grid">
-      <router-link to="/catalog" class="tt-tile">
-        <span class="tt-tile__title">Каталог</span>
-        <span class="tt-tile__desc">Просмотр товаров и предложений</span>
-      </router-link>
-      <router-link to="/profile" class="tt-tile">
-        <span class="tt-tile__title">Профиль</span>
-        <span class="tt-tile__desc">Смена роли, города и выход</span>
-      </router-link>
-      <router-link to="/about" class="tt-tile">
-        <span class="tt-tile__title">О сервисе</span>
-        <span class="tt-tile__desc">Поддержка, канал и чат</span>
-      </router-link>
+    <div v-else class="tt-role-grid">
+      <article v-for="role in roles" :key="role.id" class="tt-role">
+        <div class="tt-role__header">
+          <h2>{{ role.label }}</h2>
+          <span class="tt-status" :class="{ 'tt-status--ready': role.ready }">
+            {{ role.ready ? 'Готова к работе' : 'Нужны настройки' }}
+          </span>
+        </div>
+
+        <div class="tt-role__summary">
+          <ul v-if="role.summary.length" aria-label="Сохранённые данные">
+            <li v-for="item in role.summary" :key="item">{{ item }}</li>
+          </ul>
+          <p v-else>Данные пока не заполнены</p>
+          <p v-if="role.missing.length" class="tt-role__missing">
+            Заполните {{ role.missing.map(describeMissingField).join(', ') }}.
+          </p>
+        </div>
+
+        <div class="tt-role__links">
+          <template v-if="role.ready">
+            <router-link
+              v-for="action in role.actions"
+              :key="action.to"
+              :to="action.to"
+              class="tt-button tt-button--primary"
+            >{{ action.label }}</router-link>
+            <a v-if="role.id === 'loader'" :href="botUrl" class="tt-button tt-button--primary">
+              Заявки грузчика в Telegram
+            </a>
+          </template>
+          <router-link
+            :to="{ name: 'Profile', query: { role: role.id } }"
+            :aria-label="`Настройки роли ${role.label}`"
+            class="tt-button"
+          >{{ role.ready ? 'Настройки' : 'Заполнить настройки' }}</router-link>
+        </div>
+      </article>
     </div>
   </section>
 </template>
 
-<script>
-import { computed } from 'vue'
+<script setup>
+import { computed, onMounted, ref } from 'vue'
 import { sessionState } from '../shared/session'
+import { describeMissingField, getRoleSettings, roleDefinitions } from '../shared/roleSettings'
+import LoadingState from '../shared/ui/LoadingState.vue'
+import ErrorState from '../shared/ui/ErrorState.vue'
 
-const ROLE_LABELS = {
-  buyer: 'Покупатель',
-  seller: 'Продавец',
-  loader: 'Грузчик'
+const botUrl = 'https://t.me/BotTovarks_bot'
+const actions = {
+  buyer: [
+    { to: '/catalog', label: 'Найти продавцов' },
+    { to: '/surveys/new', label: 'Опросить продавцов' }
+  ],
+  seller: [
+    { to: '/publish', label: 'Опубликовать товар' },
+    { to: '/seller/requests', label: 'Входящие запросы' }
+  ],
+  loader: []
 }
 
-export default {
-  name: 'HomeView',
-  setup() {
-    const userName = computed(() => {
-      const u = sessionState.user
-      if (!u) return ''
-      return u.first_name || u.username || ''
-    })
+const summaryByRole = {
+  buyer: ({ city }) => [city],
+  seller: ({ organization, location, contacts }) => [
+    organization,
+    [location?.name_of_place, location?.address].filter(Boolean).join(', '),
+    contacts?.length ? `Сохранено контактов: ${contacts.length}` : ''
+  ],
+  loader: ({ location }) => [
+    [location?.name_of_place, location?.address].filter(Boolean).join(', '),
+    location?.floar ? `Этаж ${location.floar}` : '',
+    location?.lines?.length ? `Ряды ${location.lines.join(', ')}` : ''
+  ]
+}
 
-    const roleLabel = computed(() => {
-      const role = sessionState.user && sessionState.user.role
-      return ROLE_LABELS[role] || role || 'Не выбрана'
-    })
+const settings = ref(null)
+const loading = ref(true)
+const error = ref('')
+const userName = computed(() => sessionState.user?.name || '')
+const roles = computed(() => roleDefinitions.map(role => {
+  const saved = settings.value?.[role.id] || {}
+  return {
+    ...role,
+    ready: saved.ready === true,
+    missing: saved.missing || [],
+    summary: summaryByRole[role.id](saved).filter(Boolean),
+    actions: actions[role.id]
+  }
+}))
 
-    const userCity = computed(() => (sessionState.user && sessionState.user.city) || '')
-
-    return {
-      userName,
-      roleLabel,
-      userCity
-    }
+async function loadRoles() {
+  loading.value = true
+  error.value = ''
+  try {
+    settings.value = await getRoleSettings()
+  } catch (requestError) {
+    error.value = requestError.normalized?.message || 'Не удалось загрузить настройки ролей.'
+  } finally {
+    loading.value = false
   }
 }
+
+onMounted(loadRoles)
 </script>
 
 <style scoped>
 .tt-home {
+  display: grid;
+  gap: 20px;
+}
+
+.tt-intro h1,
+.tt-role h2,
+.tt-intro p,
+.tt-role p {
+  margin: 0;
+}
+
+.tt-intro h1 {
+  font-size: clamp(24px, 5vw, 32px);
+}
+
+.tt-intro p {
+  margin-top: 4px;
+  color: #475569;
+}
+
+.tt-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 14px;
+}
+
+.tt-role {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-
-.tt-card {
-  padding: 20px;
-  background: #ffffff;
+  padding: 18px;
+  background: #fff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
 }
 
-.tt-title {
-  margin: 0 0 6px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.tt-subtitle {
-  margin: 0 0 16px;
-  font-size: 14px;
-  color: #64748b;
-}
-
-.tt-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-}
-
-.tt-stat {
-  padding: 12px;
-  border-radius: 12px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+.tt-role__header {
   display: flex;
+  align-items: flex-start;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
-.tt-stat__label {
+.tt-role h2 {
+  font-size: 19px;
+}
+
+.tt-status {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: #854d0e;
+  background: #fef3c7;
   font-size: 12px;
-  color: #64748b;
-}
-
-.tt-stat__value {
-  font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
 }
 
-.tt-grid {
+.tt-status--ready {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.tt-role__summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  gap: 8px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.tt-tile {
-  display: flex;
-  flex-direction: column;
+.tt-role__summary ul {
+  display: grid;
   gap: 4px;
-  padding: 16px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tt-role__missing {
+  color: #854d0e;
+}
+
+.tt-role__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.tt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  color: #1d4ed8;
+  background: #eff6ff;
   text-decoration: none;
-  color: inherit;
-}
-
-.tt-tile:hover {
-  border-color: #93c5fd;
-  background: #f8fafc;
-}
-
-.tt-tile__title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
-  color: #0f172a;
 }
 
-.tt-tile__desc {
-  font-size: 13px;
-  color: #64748b;
+.tt-button--primary {
+  color: #fff;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 </style>

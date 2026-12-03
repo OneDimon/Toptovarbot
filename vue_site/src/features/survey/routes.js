@@ -7,19 +7,19 @@ export const surveyRoutes = [
     path: '/surveys/new',
     name: 'SurveyCreate',
     component: SurveyCreateView,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, requiredRole: 'buyer' }
   },
   {
     path: '/seller/requests',
     name: 'SellerRequests',
     component: SellerRequestsView,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, requiredRole: 'seller' }
   },
   {
     path: '/surveys/:id/results',
     name: 'SurveyResults',
     component: SurveyResultsView,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, requiredRole: 'buyer' }
   }
 ]
 

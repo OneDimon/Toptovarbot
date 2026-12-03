@@ -5,7 +5,7 @@ export const publicationRoutes = [
     path: "/publish",
     name: "publish-product",
     component: PublishProductView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, requiredRole: 'seller' },
   },
 ];
 

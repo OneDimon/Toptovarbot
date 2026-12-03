@@ -40,6 +40,13 @@ async function stubTelegramAuth(page, { failFirst = false, sessionProfile = prof
     if (pathname === '/api/v1/me' && authenticated) {
       return route.fulfill({ json: sessionProfile })
     }
+    if (pathname === '/api/v1/me/roles' && authenticated) {
+      return route.fulfill({ json: {
+        buyer: { ready: true, missing: [], city: profile.city },
+        seller: { ready: false, missing: ['organization'], organization: null, location: null, contacts: [] },
+        loader: { ready: false, missing: ['name_of_place'], location: null }
+      } })
+    }
     return route.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } })
   })
   return loginRequests

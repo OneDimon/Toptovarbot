@@ -20,6 +20,7 @@ from core.publication.schemas import (
     PublishProductRequest,
     PublishProductResponse,
 )
+from core.users.roles import require_ready_role
 
 public_router = APIRouter(prefix="/api/v1/products", tags=["publication"])
 internal_router = APIRouter(
@@ -42,6 +43,7 @@ def public_publish_product(
 ) -> PublishProductResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
         return publish_product(
             conn,
             user_id=session.user_id,
@@ -57,6 +59,7 @@ def public_list_products(
 ) -> ProductListResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
         return list_user_products(conn, user_id=session.user_id)
 
 
@@ -68,7 +71,11 @@ def public_get_product(
 ) -> ProductDTO:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        return get_product(conn, product_id=product_id)
+        require_ready_role(conn, session.user_id, "seller")
+        product = get_product(conn, product_id=product_id)
+        if product.user_id != session.user_id:
+            raise CoreError("forbidden", "Это товар другого продавца", status_code=403)
+        return product
 
 
 @internal_router.post("/products/publish", response_model=PublishProductResponse)

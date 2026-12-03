@@ -57,6 +57,7 @@
 
 <script setup>
 import { reactive, ref } from "vue";
+import { apiClient, normalizeApiError } from "../../shared/api/client";
 
 const STATUS_LABELS = {
   saved: "сохранено",
@@ -83,11 +84,6 @@ function statusLabel(status) {
   return STATUS_LABELS[status] || status;
 }
 
-function getCookie(name) {
-  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return match ? decodeURIComponent(match[1]) : "";
-}
-
 async function submitForm() {
   errorMessage.value = "";
   const parsedPrice = Number(form.price);
@@ -98,39 +94,18 @@ async function submitForm() {
 
   submitting.value = true;
   try {
-    const idempotencyKey =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `pub-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-    const resp = await fetch("/api/v1/products/publish", {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": getCookie("tt_csrf"),
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify({
-        name: form.name,
-        description: form.description,
-        category: form.category,
-        category_two: form.category_two || "",
-        category_three: form.category_three || "",
-        price: parsedPrice,
-        photo: form.photo,
-      }),
+    const { data } = await apiClient.post("/api/v1/products/publish", {
+      name: form.name,
+      description: form.description,
+      category: form.category,
+      category_two: form.category_two || "",
+      category_three: form.category_three || "",
+      price: parsedPrice,
+      photo: form.photo,
     });
-
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      errorMessage.value = data?.error?.message || "Не удалось опубликовать товар";
-      return;
-    }
-
     publishedProduct.value = data.product;
   } catch (err) {
-    errorMessage.value = err?.message || "Ошибка сети";
+    errorMessage.value = normalizeApiError(err).message;
   } finally {
     submitting.value = false;
   }

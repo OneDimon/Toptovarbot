@@ -195,6 +195,7 @@ def get_survey_results(
     *,
     survey_id: int | None = None,
     result_hash: str | None = None,
+    buyer_id: int | None = None,
 ) -> SurveyResultsResponse:
     if survey_id is not None:
         survey = repository.get_survey_by_id(conn, survey_id)
@@ -205,6 +206,8 @@ def get_survey_results(
 
     if survey is None:
         raise CoreError("not_found", "Survey not found", status_code=404)
+    if buyer_id is not None and survey["buyer_id"] != buyer_id:
+        raise CoreError("forbidden", "Forbidden", status_code=403)
 
     total_assignments = repository.count_assignments(conn, survey["id"])
     responses = [

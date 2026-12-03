@@ -173,6 +173,9 @@ class User (BaseHandler):
  
     @staticmethod
     async def set_t_phone(message : types.Message, state : FSMContext):
+        if message.contact.user_id != message.from_user.id:
+            await User.message_answer(message, "Отправьте свой контакт кнопкой «📱 Отправить».")
+            return
         await DB_users.set_t_phone(message.from_user.id, message.contact.phone_number)
         try:
             from services.bot.client import CoreClient

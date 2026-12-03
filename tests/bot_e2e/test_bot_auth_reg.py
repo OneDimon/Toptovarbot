@@ -139,6 +139,10 @@ async def test_start_share_contact_and_send_contact(
     assert store.users[driver.tg_id]["tfone"] == "+79991234567"
     assert any("Ваш контакт добавлен" in c.display_text for c in calls_contact)
 
+    foreign_contact = await driver.contact("+79997654321", owner_id=driver.tg_id + 1)
+    assert store.users[driver.tg_id]["tfone"] == "+79991234567"
+    assert any("Отправьте свой контакт" in c.display_text for c in foreign_contact)
+
 
 @pytest.mark.asyncio
 async def test_reg_offerta_decline_and_accept_with_sponsor(

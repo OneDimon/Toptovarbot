@@ -182,6 +182,29 @@ def test_onboarding_double_registration_and_first_sponsor_reg01_to_reg07(client)
     assert r_me0.status_code == 200
     assert r_me0.json()["onboarding_required"] is True
 
+    self_reported = tc.post(
+        "/api/v1/me/onboarding",
+        headers={"X-TT-CSRF": csrf},
+        json={"offerta": True, "phone": "+79990001122"},
+    )
+    assert self_reported.status_code == 422
+    assert self_reported.json()["error"]["code"] == "contact_not_confirmed"
+    assert tc.get("/api/v1/me").json()["tfone"] is None
+
+    contact = tc.post(
+        "/internal/v1/users/sync-contact",
+        headers={"Authorization": f"Bearer {SERVICE_TOKEN}", "X-TT-Acting-User": "990001"},
+        json={"phone": "+79990001122"},
+    )
+    assert contact.status_code == 200
+    tamper = tc.post(
+        "/api/v1/me/onboarding",
+        headers={"X-TT-CSRF": csrf},
+        json={"offerta": True, "phone": "+79999999999"},
+    )
+    assert tamper.status_code == 422
+    assert tc.get("/api/v1/me").json()["tfone"] == "+79990001122"
+
     # Without offerta=True, still onboarding_required=True
     r_no_off = tc.post(
         "/api/v1/me/onboarding",

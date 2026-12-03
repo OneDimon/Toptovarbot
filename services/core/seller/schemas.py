@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ContactType = Literal["telegram", "whatsapp_link", "admin_vk_link"]
 
@@ -45,6 +45,11 @@ class ContactResponse(BaseModel):
     user_id: int
     contacts_type: str
     contacts: str
+
+    @field_validator("contacts_type", "contacts", mode="before")
+    @classmethod
+    def normalize_legacy_null(cls, value: str | None) -> str:
+        return value if value is not None else ""
 
 
 class OrganizationUpdateRequest(BaseModel):
