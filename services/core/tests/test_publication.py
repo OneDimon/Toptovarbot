@@ -223,6 +223,7 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     )
     assert status2 == "failed"
     assert "not an administrator" in (err2 or "")
+    monkeypatch.undo()
 
     # Claim + report failed -> статус товара становится failed
     claim = tc.post(
