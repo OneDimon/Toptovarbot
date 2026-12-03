@@ -52,7 +52,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
         yield c
 
 
-HEADERS = {"X-Service-Token": "test-service-token"}
+HEADERS = {"Authorization": "Bearer test-service-token"}
 
 
 def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> None:

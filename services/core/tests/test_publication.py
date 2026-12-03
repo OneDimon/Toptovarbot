@@ -19,8 +19,8 @@ TEST_DB_URL = os.getenv(
 )
 BOT_TOKEN = "test-bot-token-12345"
 SERVICE_TOKEN = "test-service-token-12345"
-SELLER_NO_SUB = 991001
-SELLER_WITH_SUB = 991002
+SELLER_NO_SUB = 992001
+SELLER_WITH_SUB = 992002
 
 
 @pytest.fixture()
