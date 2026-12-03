@@ -1,6 +1,8 @@
+from concurrent.futures import ThreadPoolExecutor
 import io
 import os
 from pathlib import Path
+from threading import Barrier
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -18,7 +20,7 @@ TEST_DB_URL = os.getenv(
 )
 BOT_TOKEN = "test-bot-token-12345"
 SERVICE_TOKEN = "test-service-token-12345"
-MIGRATION_PATH = Path(__file__).resolve().parents[1] / "migrations" / "0200_seller.sql"
+MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
 
 
 def _make_image_bytes(fmt: str, size: tuple[int, int] = (16, 16)) -> bytes:
@@ -38,10 +40,10 @@ def client(monkeypatch, tmp_path):
 
     pool = DatabasePool(TEST_DB_URL)
     pool.open()
-    migration_sql = MIGRATION_PATH.read_text(encoding="utf-8")
     with pool.connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(migration_sql)
+            for name in ("0200_seller.sql", "0201_seller_contact_idempotency.sql"):
+                cur.execute((MIGRATIONS_DIR / name).read_text(encoding="utf-8"))
             cur.execute("DELETE FROM core_sessions")
             cur.execute("DELETE FROM location WHERE user_id IN (991001, 991002)")
             cur.execute("DELETE FROM contacts WHERE user_id IN (991001, 991002)")
@@ -215,6 +217,45 @@ def test_seller_contacts_crud_and_validation(client):
     # Delete
     r_del = tc.delete(f"/api/v1/seller/contacts/{tg_id}", headers=headers)
     assert r_del.status_code == 204
+
+
+def test_seller_contacts_replay_concurrently(client):
+    tc, _ = client
+    headers = {
+        "X-TT-CSRF": _login_webapp(tc, 991001),
+        "Origin": "https://testserver",
+        "Idempotency-Key": "create-seller-contact",
+    }
+    payload = {"contacts_type": "telegram", "contacts": "@seller_shop"}
+    start = Barrier(2, timeout=5)
+
+    def create():
+        start.wait()
+        return tc.post("/api/v1/seller/contacts", json=payload, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(create)
+        second = executor.submit(create)
+        responses = [first.result(), second.result()]
+
+    assert [response.status_code for response in responses] == [201, 201]
+    contact = responses[0].json()
+    assert responses[1].json() == contact
+
+    conflict = tc.post(
+        "/api/v1/seller/contacts",
+        json={**payload, "contacts": "@different_shop"},
+        headers=headers,
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "idempotency_conflict"
+    assert tc.get("/api/v1/seller/contacts").json() == [contact]
+
+    headers["X-TT-CSRF"] = _login_webapp(tc, 991002)
+    other_seller = tc.post("/api/v1/seller/contacts", json=payload, headers=headers)
+    assert other_seller.status_code == 201
+    assert other_seller.json()["user_id"] == 991002
+    assert other_seller.json()["id"] != contact["id"]
 
 
 def test_seller_foreign_edit_forbidden(client):

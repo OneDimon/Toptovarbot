@@ -1,19 +1,31 @@
+const launchInitData = typeof window === 'undefined'
+  ? ''
+  : new URLSearchParams(window.location.hash.slice(1)).get('tgWebAppData') || ''
+
 function getWebApp() {
   if (typeof window === 'undefined') return null
   return window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null
 }
 
 export function isTelegramWebApp() {
-  const wa = getWebApp()
-  return Boolean(wa && wa.initData && wa.initData.length > 0)
+  return Boolean(getInitData())
 }
 
 export function getInitData() {
   const wa = getWebApp()
-  return wa && wa.initData ? wa.initData : ''
+  return wa?.initData || launchInitData
+}
+
+export function removeTelegramLaunchHash() {
+  if (launchInitData) {
+    const { pathname, search } = window.location
+    // Keep signed launch data out of route redirects.
+    window.history.replaceState(window.history.state, '', pathname + search)
+  }
 }
 
 export function ready() {
+  if (!isTelegramWebApp()) return
   const wa = getWebApp()
   if (wa && typeof wa.ready === 'function') {
     wa.ready()
@@ -48,6 +60,12 @@ export const BackButton = {
       wa.BackButton.offClick(cb)
     }
   }
+}
+
+export function canRequestContact() {
+  const wa = getWebApp()
+  return isTelegramWebApp() && typeof wa?.requestContact === 'function'
+    && (typeof wa.isVersionAtLeast !== 'function' || wa.isVersionAtLeast('6.9'))
 }
 
 export function requestContact() {

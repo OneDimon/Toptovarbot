@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.auth.service import require_service_token
@@ -105,15 +105,22 @@ def get_my_contacts(
     "/contacts",
     response_model=ContactResponse,
     status_code=201,
+    responses={409: {"description": "Idempotency key already used with a different payload"}},
     dependencies=[Depends(require_csrf_and_origin)],
 )
 def post_my_contact(
     payload: ContactCreateRequest,
     request: Request,
     session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(
+        default="",
+        alias="Idempotency-Key",
+        max_length=255,
+        description="Reuse this key to retry the same contact creation.",
+    ),
 ) -> ContactResponse:
     with request.app.state.db_pool.connection() as conn:
-        return add_seller_contact(conn, session.user_id, payload)
+        return add_seller_contact(conn, session.user_id, payload, idempotency_key)
 
 
 @public_router.patch(

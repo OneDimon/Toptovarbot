@@ -1,23 +1,28 @@
 const { execFileSync } = require('child_process')
+const path = require('path')
 
-const SSH_HOST = 'root@41.216.182.201'
+const servicesDir = path.resolve(__dirname, '../../../services')
 
-function runSsh(remoteCmd) {
-  return execFileSync(
-    'ssh',
-    ['-o', 'BatchMode=yes', SSH_HOST, remoteCmd],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-  ).trim()
+function requireTestConfig() {
+  const required = ['TOPTOVAR_E2E_BASE_URL', 'TOPTOVAR_E2E_CORE_URL', 'BOT_TOKEN', 'CORE_SERVICE_TOKEN']
+  const missing = required.filter((name) => !process.env[name])
+  if (missing.length) {
+    throw new Error(`Configure an isolated E2E environment. Missing: ${missing.join(', ')}`)
+  }
 }
 
 function signInitData(userId) {
-  const id = Number(userId)
-  return runSsh(
-    `PYTHONPATH=/opt/toptovar/Toptovarbot/services /opt/toptovar/.venv-core/bin/python -m core.devtools.sign_init_data --user-id ${id}`
-  )
+  requireTestConfig()
+  const args = ['-m', 'core.devtools.sign_init_data', '--user-id', String(userId)]
+  return execFileSync(process.env.TOPTOVAR_E2E_PYTHON || 'python', args, {
+    cwd: servicesDir,
+    encoding: 'utf8',
+    timeout: 10000
+  }).trim()
 }
 
 async function injectTelegramWebApp(page, initData) {
+  await page.route('https://telegram.org/js/telegram-web-app.js*', (route) => route.abort())
   await page.addInitScript((data) => {
     window.Telegram = {
       WebApp: {
@@ -29,23 +34,37 @@ async function injectTelegramWebApp(page, initData) {
         expand() {},
         close() {},
         requestContact(cb) {
-          if (typeof cb === 'function') cb(false)
+          if (typeof cb === 'function') cb(true)
         }
       }
     }
   }, initData)
 }
 
-function confirmBotLogin(code, userId) {
-  const payload = JSON.stringify({
-    code,
-    telegram_id: Number(userId),
-    username: `e2e_user_${userId}`,
-    first_name: 'E2E'
+async function postInternal(endpoint, userId, payload) {
+  const response = await fetch(new URL(endpoint, process.env.TOPTOVAR_E2E_CORE_URL), {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.CORE_SERVICE_TOKEN}`,
+      'X-TT-Acting-User': String(userId),
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000)
   })
-  const escaped = payload.replace(/'/g, `'\\''`)
-  return runSsh(
-    `bash -c 'set -a; . /etc/toptovar/core.env; set +a; curl -fsS -X POST http://127.0.0.1:8100/internal/v1/auth/bot-login/confirm -H "Authorization: Bearer $CORE_SERVICE_TOKEN" -H "X-TT-Acting-User: ${Number(userId)}" -H "Content-Type: application/json" -d '\''${escaped}'\'''`
+  if (!response.ok) throw new Error(`${endpoint} returned HTTP ${response.status}`)
+  return response.json()
+}
+
+function confirmBotLogin(code, userId) {
+  return postInternal('/internal/v1/auth/bot-login/confirm', userId, { code })
+}
+
+function syncTestContact(userId) {
+  return postInternal(
+    '/internal/v1/users/sync-contact',
+    userId,
+    { phone: '+12025550123' }
   )
 }
 
@@ -56,6 +75,7 @@ function extractCodeFromDeepLink(deepLink) {
 }
 
 async function loginViaBotLogin(page, userId) {
+  requireTestConfig()
   const startBtn = page.getByRole('button', { name: 'Войти через Telegram' })
   await startBtn.click()
 
@@ -67,13 +87,13 @@ async function loginViaBotLogin(page, userId) {
     throw new Error(`Failed to extract bot-login code from deep_link: ${href}`)
   }
 
-  confirmBotLogin(code, userId)
+  await confirmBotLogin(code, userId)
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20000 })
 }
 
 module.exports = {
   signInitData,
   injectTelegramWebApp,
-  confirmBotLogin,
-  loginViaBotLogin
+  loginViaBotLogin,
+  syncTestContact
 }

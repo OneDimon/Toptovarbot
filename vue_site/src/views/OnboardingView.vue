@@ -18,7 +18,7 @@
         <div v-if="hasPhone" class="tt-phone-ok">
           Контакт подтверждён: {{ phoneDisplay }}
         </div>
-        <div v-else-if="isMiniApp" class="tt-phone-actions">
+        <div v-else-if="canShareContact" class="tt-phone-actions">
           <button
             type="button"
             class="tt-btn tt-btn--secondary"
@@ -90,7 +90,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ErrorState from '../shared/ui/ErrorState.vue'
 import { submitOnboarding } from '../shared/api/auth'
 import { fetchSession, sessionState } from '../shared/session'
-import { isTelegramWebApp, requestContact } from '../platform/telegram'
+import { canRequestContact, requestContact } from '../platform/telegram'
 
 export default {
   name: 'OnboardingView',
@@ -101,7 +101,7 @@ export default {
     const route = useRoute()
     const router = useRouter()
 
-    const isMiniApp = isTelegramWebApp()
+    const canShareContact = canRequestContact()
     const role = ref((sessionState.user && sessionState.user.role) || 'buyer')
     const city = ref((sessionState.user && sessionState.user.city) || '')
     const offerta = ref(Boolean(sessionState.user && sessionState.user.offerta))
@@ -109,13 +109,17 @@ export default {
     const checkingPhone = ref(false)
     const errorMessage = ref('')
 
-    const hasPhone = computed(() => Boolean(sessionState.user && sessionState.user.phone))
-    const phoneDisplay = computed(() => (sessionState.user && sessionState.user.phone) || '')
+    const phoneDisplay = computed(() => sessionState.user?.tfone || '')
+    const hasPhone = computed(() => Boolean(phoneDisplay.value))
 
     const handleRequestContact = async () => {
-      const ok = await requestContact()
-      if (ok) {
-        await fetchSession(true)
+      errorMessage.value = ''
+      try {
+        if (await requestContact()) {
+          await handleCheckPhone()
+        }
+      } catch (_) {
+        errorMessage.value = 'Не удалось запросить контакт. Попробуйте снова.'
       }
     }
 
@@ -124,7 +128,7 @@ export default {
       errorMessage.value = ''
       try {
         const user = await fetchSession(true)
-        if (!user || !user.phone) {
+        if (!user?.tfone) {
           errorMessage.value = 'Контакт пока не получен. Отправьте номер в боте и нажмите «проверить» снова.'
         }
       } catch (err) {
@@ -156,7 +160,7 @@ export default {
     }
 
     return {
-      isMiniApp,
+      canShareContact,
       role,
       city,
       offerta,

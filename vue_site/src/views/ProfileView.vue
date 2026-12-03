@@ -19,7 +19,7 @@
         </div>
         <div class="tt-info__row">
           <span class="tt-info__label">Телефон</span>
-          <span class="tt-info__value">{{ (user && user.phone) || 'Не указан' }}</span>
+          <span class="tt-info__value">{{ user?.tfone || 'Не указан' }}</span>
         </div>
       </div>
 
@@ -118,7 +118,7 @@ export default {
     const displayName = computed(() => {
       const u = sessionState.user
       if (!u) return '—'
-      return [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || `ID ${u.id || ''}`
+      return u.name || `ID ${u.user_id}`
     })
 
     const loadProfile = async () => {

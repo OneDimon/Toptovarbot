@@ -88,6 +88,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { generateUuid } from '@/shared/api/client';
 
 const loading = ref(true);
 const saving = ref(false);
@@ -115,6 +116,7 @@ const newContact = reactive({
 const editingContactId = ref(null);
 const editingContactValue = ref('');
 const confirmDeleteId = ref(null);
+let pendingContact = null;
 
 function getCsrfToken() {
   const match = document.cookie.match(/(?:^|; )tt_csrf=([^;]+)/);
@@ -235,15 +237,24 @@ async function uploadPhoto(event) {
 }
 
 async function addContact() {
+  if (saving.value) return;
+  const body = JSON.stringify(newContact);
+  if (pendingContact?.body !== body) {
+    pendingContact = { body, key: generateUuid() };
+  }
   saving.value = true;
   try {
     const created = await apiRequest('/api/v1/seller/contacts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newContact),
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': pendingContact.key,
+      },
+      body,
     });
+    pendingContact = null;
     contacts.value.push(created);
-    newContact.contacts = '';
+    if (JSON.stringify(newContact) === body) newContact.contacts = '';
     successMessage.value = 'Контакт добавлен';
   } catch (err) {
     errorMessage.value = err.message;

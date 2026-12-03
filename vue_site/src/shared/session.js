@@ -1,11 +1,30 @@
 import { reactive } from 'vue'
-import { getMe } from './api/auth'
+import { getMe, loginTelegramWebApp } from './api/auth'
 
 export const sessionState = reactive({
   user: null,
   loaded: false,
-  loading: false
+  loading: false,
+  telegramLoginError: ''
 })
+
+export async function signInWithTelegram(initData) {
+  sessionState.telegramLoginError = ''
+  try {
+    const authenticated = await loginTelegramWebApp(initData)
+    const userId = authenticated.user?.user_id
+    const user = await getMe()
+    if (userId == null || user?.user_id !== userId) {
+      throw new Error('Telegram подтвердил вход, но сессия не открылась. Откройте приложение заново.')
+    }
+    setSessionUser(user)
+    return user
+  } catch (error) {
+    clearSession()
+    sessionState.telegramLoginError = error.normalized?.message || error.message
+    return null
+  }
+}
 
 export async function fetchSession(force = false) {
   if (sessionState.loaded && !force) {

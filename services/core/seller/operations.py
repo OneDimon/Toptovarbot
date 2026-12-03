@@ -1,3 +1,4 @@
+import hashlib
 import re
 
 from core.errors import CoreError
@@ -119,10 +120,21 @@ def list_seller_contacts(conn, user_id: int) -> list[ContactResponse]:
 
 
 def add_seller_contact(
-    conn, user_id: int, payload: ContactCreateRequest
+    conn, user_id: int, payload: ContactCreateRequest, idempotency_key: str = ""
 ) -> ContactResponse:
     cleaned = validate_contact_value(payload.contacts_type, payload.contacts)
-    row = repository.create_contact(conn, user_id, payload.contacts_type, cleaned)
+    key = idempotency_key.strip()
+    if key:
+        row = repository.create_contact_idempotently(
+            conn,
+            user_id,
+            payload.contacts_type,
+            cleaned,
+            key=key,
+            request_hash=hashlib.sha256(payload.model_dump_json().encode()).hexdigest(),
+        )
+    else:
+        row = repository.create_contact(conn, user_id, payload.contacts_type, cleaned)
     return ContactResponse(**row)
 
 

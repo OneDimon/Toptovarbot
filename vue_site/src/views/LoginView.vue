@@ -44,7 +44,7 @@
         type="button"
         class="tt-btn tt-btn--primary"
         :disabled="starting"
-        @click="handleStartBotLogin"
+        @click="isMiniApp ? runMiniAppLogin() : handleStartBotLogin()"
       >
         {{ starting ? 'Создаём ссылку...' : 'Войти через Telegram' }}
       </button>
@@ -53,17 +53,16 @@
 </template>
 
 <script>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LoadingState from '../shared/ui/LoadingState.vue'
 import ErrorState from '../shared/ui/ErrorState.vue'
 import {
   cancelBotLogin,
-  loginTelegramWebApp,
   pollBotLogin,
   startBotLogin
 } from '../shared/api/auth'
-import { fetchSession } from '../shared/session'
+import { fetchSession, sessionState, signInWithTelegram } from '../shared/session'
 import { getInitData, isTelegramWebApp } from '../platform/telegram'
 
 export default {
@@ -75,11 +74,12 @@ export default {
   setup() {
     const route = useRoute()
     const router = useRouter()
+    const isMiniApp = isTelegramWebApp()
 
     const autoLoggingIn = ref(false)
     const starting = ref(false)
     const cancelling = ref(false)
-    const errorMessage = ref('')
+    const errorMessage = ref(isMiniApp ? sessionState.telegramLoginError : '')
     const botLogin = ref(null)
     let pollTimer = null
 
@@ -90,25 +90,24 @@ export default {
       }
     }
 
-    const completeLogin = async () => {
+    const completeLogin = async (user) => {
       stopPolling()
-      const user = await fetchSession(true)
-      const redirect = typeof route.query.redirect === 'string' && route.query.redirect
-        ? route.query.redirect
-        : '/'
-      if (user && user.onboarding_required) {
-        await router.replace({ path: '/onboarding', query: { redirect } })
-        return
+      if (!user) {
+        throw new Error('Не удалось открыть сессию. Попробуйте войти снова.')
       }
-      await router.replace(redirect)
+      await router.replace({ name: 'Login', query: route.query, force: true })
     }
 
     const runMiniAppLogin = async () => {
       autoLoggingIn.value = true
       errorMessage.value = ''
       try {
-        await loginTelegramWebApp(getInitData())
-        await completeLogin()
+        const user = await signInWithTelegram(getInitData())
+        if (user) {
+          await completeLogin(user)
+        } else {
+          errorMessage.value = sessionState.telegramLoginError
+        }
       } catch (err) {
         errorMessage.value = (err.normalized && err.normalized.message) || 'Не удалось войти через Mini App'
       } finally {
@@ -122,7 +121,7 @@ export default {
         try {
           const res = await pollBotLogin(requestId)
           if (res.status === 'confirmed' || res.status === 'completed') {
-            await completeLogin()
+            await completeLogin(await fetchSession(true))
           } else if (res.status === 'expired' || res.status === 'cancelled') {
             stopPolling()
             botLogin.value = null
@@ -168,27 +167,23 @@ export default {
     const handleRetry = () => {
       errorMessage.value = ''
       botLogin.value = null
-      if (isTelegramWebApp()) {
+      if (isMiniApp) {
         runMiniAppLogin()
       }
     }
-
-    onMounted(() => {
-      if (isTelegramWebApp()) {
-        runMiniAppLogin()
-      }
-    })
 
     onBeforeUnmount(() => {
       stopPolling()
     })
 
     return {
+      isMiniApp,
       autoLoggingIn,
       starting,
       cancelling,
       errorMessage,
       botLogin,
+      runMiniAppLogin,
       handleStartBotLogin,
       handleCancel,
       handleRetry

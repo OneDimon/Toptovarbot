@@ -1,6 +1,10 @@
 from typing import Any
 from uuid import UUID
 
+from psycopg.types.json import Jsonb
+
+from core.errors import CoreError
+
 
 def get_organization(conn, user_id: int) -> str | None:
     with conn.cursor() as cur:
@@ -153,6 +157,56 @@ def create_contact(
         )
         row = cur.fetchone()
     return dict(row)
+
+
+def create_contact_idempotently(
+    conn,
+    user_id: int,
+    contacts_type: str,
+    contacts: str,
+    *,
+    key: str,
+    request_hash: str,
+) -> dict[str, Any]:
+    with conn.transaction(), conn.cursor() as cur:
+        # A concurrent insert for this key waits until the first transaction finishes.
+        cur.execute(
+            """
+            INSERT INTO core_seller_contact_idempotency (
+                user_id, idempotency_key, request_hash, response_body
+            )
+            VALUES (%s, %s, %s, '{}'::jsonb)
+            ON CONFLICT (user_id, idempotency_key) DO NOTHING
+            RETURNING idempotency_key
+            """,
+            (user_id, key, request_hash),
+        )
+        if cur.fetchone() is not None:
+            row = create_contact(conn, user_id, contacts_type, contacts)
+            cur.execute(
+                """
+                UPDATE core_seller_contact_idempotency SET response_body = %s
+                WHERE user_id = %s AND idempotency_key = %s
+                """,
+                (Jsonb(row), user_id, key),
+            )
+            return row
+
+        cur.execute(
+            """
+            SELECT request_hash, response_body FROM core_seller_contact_idempotency
+            WHERE user_id = %s AND idempotency_key = %s
+            """,
+            (user_id, key),
+        )
+        existing = cur.fetchone()
+        if existing is None or existing["request_hash"] != request_hash:
+            raise CoreError(
+                "idempotency_conflict",
+                "Idempotency-Key already used with different payload",
+                status_code=409,
+            )
+        return existing["response_body"]
 
 
 def update_contact(conn, contact_id: int, contacts: str) -> dict[str, Any] | None:

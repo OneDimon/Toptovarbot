@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { fetchSession } from '../shared/session'
+import { getInitData, removeTelegramLaunchHash } from '../platform/telegram'
+import { fetchSession, signInWithTelegram } from '../shared/session'
 
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
@@ -73,17 +74,31 @@ const routes = [
   }
 ]
 
+removeTelegramLaunchHash()
+
 const router = createRouter({
   history: createWebHistory(),
   routes
 })
 
+let initialNavigation = true
+
 router.beforeEach(async (to) => {
   let user = null
-  try {
-    user = await fetchSession()
-  } catch (_) {
-    user = null
+  const initData = initialNavigation ? getInitData() : ''
+  initialNavigation = false
+
+  if (initData) {
+    user = await signInWithTelegram(initData)
+    if (!user && !to.meta.guestOnly) {
+      return { name: 'Login', query: { redirect: to.fullPath }, replace: true }
+    }
+  } else {
+    try {
+      user = await fetchSession()
+    } catch (_) {
+      user = null
+    }
   }
 
   if (to.meta && to.meta.requiresAuth && !user) {
@@ -101,10 +116,15 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta && to.meta.guestOnly && user) {
-    if (user.onboarding_required) {
-      return { path: '/onboarding' }
+    const redirect = to.query.redirect
+    const destination = typeof redirect === 'string' && /^\/(?![/\\])/.test(redirect)
+      ? router.resolve(redirect)
+      : router.resolve('/')
+    const next = destination.meta.guestOnly ? '/' : destination.fullPath
+    if (user.onboarding_required && destination.name !== 'Onboarding') {
+      return { name: 'Onboarding', query: { redirect: next }, replace: true }
     }
-    return { path: '/' }
+    return next
   }
 
   return true

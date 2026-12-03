@@ -11,7 +11,7 @@ module.exports = defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'https://41.216.182.201',
+    baseURL: process.env.TOPTOVAR_E2E_BASE_URL || 'http://127.0.0.1:18780',
     ignoreHTTPSErrors: false,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure'
