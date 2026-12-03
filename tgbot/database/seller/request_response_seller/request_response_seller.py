@@ -217,13 +217,21 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
         else:
             return None
 
-    async def set_response_goods_seller(self, response_hash: str, response: dict, id_seller: int):
-        query_updatee_request = f"""UPDATE request_response_seller SET RESPONSE = '{response_hash}'"""
-        query_add_respons = f"""INSERT INTO response_seller (LINK_PHOTO, NAME_PRODUCT, PRICE, HASH_RESPONSE, ID_SELLER, QUANTITY_PRODUCT) VALUES
-                                                     ('{response['photo']}', '{response['name']}', '{response['price']}', '{response_hash}', {id_seller}, '{response['quantity']}')"""
-        
-        await self.query_database(query_updatee_request)
-        await self.query_database(query_add_respons)
+    async def set_response_goods_seller(self, response_hash: str, response: dict, id_seller: int, request_id: int):
+        query_updatee_request = """UPDATE request_response_seller SET RESPONSE = %s WHERE ID = %s AND ID_SELLER = %s"""
+        query_add_respons = """INSERT INTO response_seller (LINK_PHOTO, NAME_PRODUCT, PRICE, HASH_RESPONSE, ID_SELLER, QUANTITY_PRODUCT) VALUES
+                                                     (%s, %s, %s, %s, %s, %s)"""
+
+        await self.query_database(query_updatee_request, response_hash, request_id, id_seller)
+        await self.query_database(
+            query_add_respons,
+            response['photo'],
+            response['name'],
+            response['price'],
+            response_hash,
+            id_seller,
+            response['quantity'],
+        )
 
     async def set_respons_finish_seller(self, request_id: int):
         date_next_request = (datetime.now() + timedelta(days=3)).strftime('%Y-%m-%d %H:%M:%S')
