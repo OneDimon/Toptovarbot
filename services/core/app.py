@@ -14,7 +14,7 @@ from core.users.api import internal_router as users_internal_router
 from core.users.api import public_router as users_public_router
 from core.seller.api import internal_router as seller_internal_router
 from core.seller.api import public_router as seller_public_router
-from core.catalog.api import public_router as catalog_public_router
+from core.catalog.api import router as catalog_public_router
 from core.publication.api import internal_router as publication_internal_router
 from core.publication.api import public_router as publication_public_router
 from core.survey.api import internal_router as survey_internal_router
