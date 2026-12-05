@@ -1,3 +1,5 @@
+from contextlib import closing
+
 from database import base
 
 
@@ -42,52 +44,51 @@ class LocationLoaderDatabase(base.BaseDatabase):
                     ll.BUILDING,
                     ll.FLOAR,
                     ll.ADDRESS,
-                    ARRAY_AGG(lll.LINE) as lines
+                    ARRAY_AGG(lll.LINE ORDER BY lll.ID) as lines
                 FROM location_loader ll
                 LEFT JOIN location_loader_lines lll ON lll.LOCATION_LOADER_ID = ll.ID
                 WHERE ll.USER_ID = %s
-                GROUP BY ll.ID;
+                GROUP BY ll.ID
+                ORDER BY ll.ID DESC LIMIT 1;
                 """
         return await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), query, user_id)
     
     @staticmethod
-    async def add_or_update_location(user_id : int, name_of_place : str, sector : str, building : str, floar : int, lines : list, address : str):
-        # Получаем ID существующей записи (если есть)
-        check_query = "SELECT ID FROM location_loader WHERE USER_ID = %s"
-        result = await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), check_query, user_id)
-        
-        if result:
-            # Если запись существует, обновляем
-            location_id = result[0]['id']
-            update_query = """UPDATE location_loader 
-                          SET NAME_OF_PLACE = %s,
-                              SECTOR = %s,
-                              BUILDING = %s,
-                              FLOAR = %s,
-                              ADDRESS = %s
-                          WHERE USER_ID = %s"""
-            await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), update_query, 
-                                                      name_of_place, sector, building, floar, address, user_id)
-            
-            # Удаляем старые строки
-            delete_query = "DELETE FROM location_loader_lines WHERE LOCATION_LOADER_ID = %s"
-            await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), delete_query, location_id)
-            
-            # Добавляем новые строки
-            for line in lines:
-                insert_line_query = "INSERT INTO location_loader_lines (LOCATION_LOADER_ID, LINE) VALUES (%s, %s)"
-                await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), insert_line_query, location_id, line)
-        else:
-            # Если записи нет, создаем новую
-            insert_query = """INSERT INTO location_loader (USER_ID, NAME_OF_PLACE, SECTOR, BUILDING, FLOAR, ADDRESS)
-                           VALUES (%s, %s, %s, %s, %s, %s) RETURNING ID"""
-            result = await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), insert_query, 
-                                                               user_id, name_of_place, sector, building, floar, address)
-            
-            location_id = result[0]['id']
-            
-            # Добавляем строки
-            for line in lines:
-                insert_line_query = "INSERT INTO location_loader_lines (LOCATION_LOADER_ID, LINE) VALUES (%s, %s)"
-                await LocationLoaderDatabase.query_database(LocationLoaderDatabase(), insert_line_query, location_id, line)
-    
+    async def add_or_update_location(
+        user_id: int, name_of_place: str, sector: str, building: str, floar: int,
+        lines: list, address: str,
+    ) -> None:
+        fields = (name_of_place, sector, building, floar, address)
+        with closing(LocationLoaderDatabase.connect()) as conn, conn, conn.cursor() as cur:
+            # The cabinet uses the same user-row lock when saving the loader profile.
+            cur.execute("SELECT user_id FROM users WHERE user_id = %s FOR NO KEY UPDATE", (user_id,))
+            if cur.fetchone() is None:
+                raise ValueError(f"User {user_id} not found")
+            cur.execute(
+                "SELECT id FROM location_loader WHERE user_id = %s ORDER BY id DESC LIMIT 1",
+                (user_id,),
+            )
+            existing = cur.fetchone()
+            if existing:
+                (location_id,) = existing
+                cur.execute(
+                    """
+                    UPDATE location_loader SET name_of_place = %s, sector = %s, building = %s,
+                        floar = %s, address = %s WHERE id = %s
+                    """,
+                    (*fields, location_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO location_loader (user_id, name_of_place, sector, building, floar, address)
+                    VALUES (%s, %s, %s, %s, %s, %s) RETURNING id
+                    """,
+                    (user_id, *fields),
+                )
+                (location_id,) = cur.fetchone()
+            cur.execute("DELETE FROM location_loader_lines WHERE location_loader_id = %s", (location_id,))
+            cur.executemany(
+                "INSERT INTO location_loader_lines (location_loader_id, line) VALUES (%s, %s)",
+                [(location_id, line) for line in lines],
+            )

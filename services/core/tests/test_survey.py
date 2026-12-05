@@ -1,0 +1,322 @@
+import os
+
+from fastapi.testclient import TestClient
+import psycopg
+import pytest
+
+from core.app import create_app
+from core.db import DatabasePool
+from core.devtools.sign_init_data import build_init_data
+from core.migrate import apply_migrations
+from core.survey.api import (
+    internal_router as survey_internal_router,
+    public_router as survey_public_router,
+)
+
+
+def _test_dsn() -> str:
+    return os.getenv(
+        "CORE_TEST_DATABASE_URL",
+        os.getenv(
+            "CORE_DATABASE_URL",
+            "postgresql://postgres@127.0.0.1:5432/toptovar_test",
+        ),
+    )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ensure_schema() -> None:
+    apply_migrations(_test_dsn())
+
+
+@pytest.fixture(autouse=True)
+def clean_tables() -> None:
+    with psycopg.connect(_test_dsn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM core_survey_responses")
+            cur.execute("DELETE FROM core_survey_assignments")
+            cur.execute("DELETE FROM core_surveys")
+            cur.execute("DELETE FROM core_outbox WHERE aggregate_type = 'survey'")
+        conn.commit()
+
+
+@pytest.fixture()
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("CORE_ENV", "test")
+    monkeypatch.setenv("BOT_TOKEN", BOT_TOKEN)
+    monkeypatch.setenv("CORE_SERVICE_TOKEN", "test-service-token")
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:00:00+00:00")
+    pool = DatabasePool(_test_dsn())
+    app = create_app(pool)
+    app.include_router(survey_public_router)
+    app.include_router(survey_internal_router)
+    with TestClient(app, base_url="https://testserver") as c:
+        yield c
+
+
+HEADERS = {"Authorization": "Bearer test-service-token"}
+BOT_TOKEN = "test-survey-bot-token"
+
+
+def _login_buyer(client: TestClient, buyer_id: int = 990000000101, city: str | None = "Москва") -> str:
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute(
+            """
+            INSERT INTO users (user_id, city, tfone, offerta, active_role, rights)
+            VALUES (%s, %s, '+12025550123', TRUE, 'loader', 'user')
+            ON CONFLICT (user_id) DO UPDATE SET city = EXCLUDED.city,
+                tfone = EXCLUDED.tfone, offerta = EXCLUDED.offerta
+            """,
+            (buyer_id, city),
+        )
+    resp = client.post("/api/v1/auth/telegram-webapp", json={
+        "init_data": build_init_data(user_id=buyer_id, bot_token=BOT_TOKEN),
+    })
+    assert resp.status_code == 200
+    return resp.cookies["tt_csrf"]
+
+
+def test_role_settings_gate_survey_without_switching_active_role(client: TestClient) -> None:
+    csrf = _login_buyer(client, buyer_id=990000000105, city=None)
+    headers = {"X-TT-CSRF": csrf}
+    payload = {"product_name": "Test product", "status": "draft"}
+    assert client.post("/api/v1/surveys", json=payload, headers=headers).status_code == 403
+    assert client.get("/api/v1/surveys/seller/requests").status_code == 403
+    assert client.patch("/api/v1/me/city", json={"city": "Казань"}, headers=headers).status_code == 200
+
+    created = client.post("/api/v1/surveys", json=payload, headers=headers)
+    assert created.status_code == 200
+    result_url = f"/api/v1/surveys/by-hash/{created.json()['result_hash']}"
+    assert client.get(result_url).status_code == 200
+    assert client.get("/api/v1/surveys/seller/requests").status_code == 403
+
+    _login_buyer(client, buyer_id=990000000106)
+    assert client.get(result_url).status_code == 403
+
+
+def test_ready_buyer_can_start_survey_using_catalog_sellers(client: TestClient) -> None:
+    buyer_id, seller_id = 990000000107, 990000000108
+    csrf = _login_buyer(client, buyer_id=buyer_id)
+    category_name = 'Тест категории для опроса'
+    with psycopg.connect(_test_dsn()) as conn:
+        category = conn.execute(
+            """
+            INSERT INTO categories_product (category_one, category_two, category_three)
+            VALUES ('Тест', 'Опрос', %s)
+            ON CONFLICT (category_three) DO UPDATE SET category_two = EXCLUDED.category_two
+            RETURNING id
+            """,
+            (category_name,),
+        ).fetchone()
+        assert category is not None
+        conn.execute("INSERT INTO users (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (seller_id,))
+        conn.execute("DELETE FROM product WHERE user_id IN (%s, %s)", (buyer_id, seller_id))
+        conn.execute(
+            "INSERT INTO product (user_id, name, category_three) VALUES (%s, 'Товар', %s), (%s, 'Товар', %s)",
+            (buyer_id, category_name, seller_id, category_name),
+        )
+
+    response = client.post("/api/v1/surveys", headers={"X-TT-CSRF": csrf}, json={
+        "product_name": "Товар из справочника", "category_id": category[0], "status": "active",
+    })
+    assert response.status_code == 200
+    assert response.json()["assigned_sellers_count"] == 1
+    seller_requests = client.get(f"/internal/v1/surveys/seller/{seller_id}/requests", headers=HEADERS)
+    assert seller_requests.json()[0]["survey_id"] == response.json()["id"]
+
+
+def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> None:
+    draft_res = client.post(
+        "/internal/v1/surveys",
+        headers=HEADERS,
+        json={
+            "buyer_id": 990000000101,
+            "category_id": 10,
+            "product_name": "iPhone 15",
+            "status": "draft",
+        },
+    )
+    assert draft_res.status_code == 200
+    draft = draft_res.json()
+    assert draft["status"] == "draft"
+    assert draft["photo_url"] is None
+
+    cancel_res = client.post(
+        f"/internal/v1/surveys/{draft['id']}/cancel",
+        headers=HEADERS,
+        params={"buyer_id": 990000000101},
+    )
+    assert cancel_res.status_code == 200
+    assert cancel_res.json()["status"] == "cancelled"
+
+    first = client.post(
+        "/internal/v1/surveys",
+        headers=HEADERS,
+        json={
+            "buyer_id": 990000000101,
+            "category_id": 10,
+            "product_name": "iPhone 15",
+            "status": "active",
+            "seller_ids": [990000000201, 990000000201, 990000000202],
+        },
+    )
+    assert first.status_code == 200
+    first_data = first.json()
+    assert first_data["assigned_sellers_count"] == 2
+
+    second = client.post(
+        "/internal/v1/surveys",
+        headers=HEADERS,
+        json={
+            "buyer_id": 990000000101,
+            "category_id": 10,
+            "product_name": "iPhone 15",
+            "status": "active",
+            "seller_ids": [990000000201, 990000000202],
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["id"] == first_data["id"]
+    assert second.json()["assigned_sellers_count"] == 2
+
+
+def test_seller_four_response_types_and_forbidden_for_other_seller(
+    client: TestClient,
+) -> None:
+    survey = client.post(
+        "/internal/v1/surveys",
+        headers=HEADERS,
+        json={
+            "buyer_id": 990000000101,
+            "category_id": 20,
+            "product_name": "MacBook Air",
+            "status": "active",
+            "seller_ids": [
+                990000000201,
+                990000000202,
+                990000000203,
+                990000000204,
+            ],
+        },
+    ).json()
+
+    def _assignment_id(seller_id: int) -> int:
+        reqs = client.get(
+            f"/internal/v1/surveys/seller/{seller_id}/requests",
+            headers=HEADERS,
+        ).json()
+        return reqs[0]["assignment_id"]
+
+    a1 = _assignment_id(990000000201)
+    a2 = _assignment_id(990000000202)
+    a3 = _assignment_id(990000000203)
+    a4 = _assignment_id(990000000204)
+
+    # Чужой продавец -> 403 forbidden
+    forbidden = client.post(
+        f"/internal/v1/surveys/assignments/{a1}/respond",
+        headers=HEADERS,
+        json={"seller_id": 990000000999, "response_type": "out_of_stock"},
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "forbidden"
+
+    # 1. Есть (цена, количество, фото)
+    r1 = client.post(
+        f"/internal/v1/surveys/assignments/{a1}/respond",
+        headers=HEADERS,
+        json={
+            "seller_id": 990000000201,
+            "response_type": "in_stock",
+            "price": 120000,
+            "quantity": 3,
+            "photo_url": "https://example.com/mac.jpg",
+        },
+    )
+    assert r1.status_code == 200
+
+    # 2. Нет
+    r2 = client.post(
+        f"/internal/v1/surveys/assignments/{a2}/respond",
+        headers=HEADERS,
+        json={"seller_id": 990000000202, "response_type": "out_of_stock"},
+    )
+    assert r2.status_code == 200
+
+    # 3. Похожий товар (несколько аналогов)
+    r3 = client.post(
+        f"/internal/v1/surveys/assignments/{a3}/respond",
+        headers=HEADERS,
+        json={
+            "seller_id": 990000000203,
+            "response_type": "similar",
+            "analogs": [
+                {"name": "MacBook Pro 14", "price": 150000},
+                {"name": "ASUS Zenbook", "price": 95000},
+            ],
+        },
+    )
+    assert r3.status_code == 200
+    assert len(r3.json()["analogs"]) == 2
+
+    # 4. Ожидаю (1/3/5/7 дней)
+    bad_wait = client.post(
+        f"/internal/v1/surveys/assignments/{a4}/respond",
+        headers=HEADERS,
+        json={"seller_id": 990000000204, "response_type": "waiting", "wait_days": 2},
+    )
+    assert bad_wait.status_code == 422
+
+    r4 = client.post(
+        f"/internal/v1/surveys/assignments/{a4}/respond",
+        headers=HEADERS,
+        json={"seller_id": 990000000204, "response_type": "waiting", "wait_days": 5},
+    )
+    assert r4.status_code == 200
+
+    # Совместимость /catalog/?hash=...
+    _login_buyer(client)
+    by_hash = client.get(f"/api/v1/surveys/by-hash/{survey['result_hash']}")
+    assert by_hash.status_code == 200
+    data = by_hash.json()
+    assert data["answered_count"] == 4
+    assert data["total_assignments"] == 4
+
+
+def test_outbox_15m_intermediate_and_30m_final_with_fake_now(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    survey = client.post(
+        "/internal/v1/surveys",
+        headers=HEADERS,
+        json={
+            "buyer_id": 990000000101,
+            "category_id": 30,
+            "product_name": "AirPods Pro",
+            "status": "active",
+            "seller_ids": [990000000201],
+        },
+    ).json()
+
+    # На 10:00 ничего не должно сработать
+    p0 = client.post("/internal/v1/surveys/outbox/process", headers=HEADERS).json()
+    assert p0["processed_count"] == 0
+
+    # +15 минут -> промежуточный результат
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:15:00+00:00")
+    p15 = client.post("/internal/v1/surveys/outbox/process", headers=HEADERS).json()
+    assert p15["processed_count"] == 1
+    assert p15["events"][0]["event_type"] == "survey.intermediate_results"
+
+    # +30 минут -> итоговый результат
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:30:00+00:00")
+    p30 = client.post("/internal/v1/surveys/outbox/process", headers=HEADERS).json()
+    assert p30["processed_count"] == 1
+    assert p30["events"][0]["event_type"] == "survey.final_results"
+
+    _login_buyer(client)
+    res = client.get(f"/api/v1/surveys/by-hash/{survey['result_hash']}").json()
+    assert res["survey"]["status"] == "completed"
+    assert res["survey"]["intermediate_notified_at"] is not None
+    assert res["survey"]["final_notified_at"] is not None

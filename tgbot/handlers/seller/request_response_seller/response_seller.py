@@ -55,7 +55,17 @@ class ResponseSeller():
         await state.set_state(RS_state.there_is_a_product)
 
     async def no_product_button_click(self, call: types.CallbackQuery, state: FSMContext):
-        await DB().set_response_no_product(state.get_data()['request_id'])
+        from handlers.buyer.sellers_survey.core_client import SurveyCoreClient
+
+        data = await state.get_data()
+        core_client = SurveyCoreClient()
+        if core_client.enabled and data.get("core_assignment_id"):
+            await core_client.respond_assignment(
+                assignment_id=int(data["core_assignment_id"]),
+                seller_id=call.from_user.id,
+                response_type="out_of_stock",
+            )
+        await DB().set_response_no_product(data['request_id'])
         await self.__send_finish_response(call, state)
 
 
@@ -177,7 +187,7 @@ class ResponseSeller():
 
     async def _save_product(self, mess_or_call: types.Message|types.CallbackQuery, state: FSMContext):
         data_context = await self.__getDataContext(state)
-        await DB().set_response_goods_seller(data_context['response_hash'], data_context['response'][data_context['number_item']], data_context['seller_id'])
+        await DB().set_response_goods_seller(data_context['response_hash'], data_context['response'][data_context['number_item']], data_context['seller_id'], data_context['request_id'])
         await mess_or_call.bot.send_message(mess_or_call.from_user.id, text = "Ваш товар принят. Данные будут переданного покупателю", reply_markup=await self.__get_inline_goods_acept())
     async def __get_hash_response(self, data_context):
         if ('response_hash' in data_context):
