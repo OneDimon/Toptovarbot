@@ -61,7 +61,8 @@ const botUrl = 'https://t.me/BotTovarks_bot'
 const actions = {
   buyer: [
     { to: '/catalog', label: 'Найти продавцов' },
-    { to: '/surveys/new', label: 'Опросить продавцов' }
+    { to: '/surveys/new', label: 'Опросить продавцов' },
+    { to: '/deliveries', label: 'Заявки на отгрузку' }
   ],
   seller: [
     { to: '/publish', label: 'Опубликовать товар' },

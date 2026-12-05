@@ -6,6 +6,7 @@ from psycopg import Connection
 
 from core.delivery.repository import DeliveryRepository
 from core.delivery.schemas import (
+    CreateDeliveryRequest,
     DeliveryOrderDTO,
     TakeDeliveryRequest,
     TakeDeliveryResponse,
@@ -92,3 +93,45 @@ def take_delivery(
             response_body=response.model_dump(mode="json"),
         )
         return response
+
+
+
+def create_delivery(
+    conn: Connection, buyer_id: int, payload: CreateDeliveryRequest, key: str
+) -> DeliveryOrderDTO:
+    if not key.strip() or len(key) > 128:
+        raise CoreError("invalid_idempotency_key", "Нужен ключ подтверждения заявки", 400)
+
+    scoped_key = hashlib.sha256(f"delivery.create:{buyer_id}:{key}".encode()).hexdigest()
+    request_hash = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    lock = int.from_bytes(bytes.fromhex(scoped_key[:16]), "big", signed=True)
+    repository = DeliveryRepository()
+
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
+        existing = repository.get_idempotency(conn, scoped_key)
+        if existing:
+            if existing["request_hash"] != request_hash:
+                raise CoreError("idempotency_conflict", "Подтверждение уже использовано", 409)
+            return DeliveryOrderDTO.model_validate(existing["response_body"])
+
+        row = conn.execute(
+            """
+            INSERT INTO delivery_order (buyer_id, description, address_from, address_to)
+            VALUES (%s, %s, %s, %s) RETURNING *
+            """,
+            (buyer_id, payload.description, payload.address_from, payload.address_to),
+        ).fetchone()
+        order = DeliveryOrderDTO.model_validate(row)
+        repository.save_idempotency(
+            conn, scoped_key, "create_delivery", request_hash, 201, order.model_dump(mode="json")
+        )
+        return order
+
+
+def list_buyer_deliveries(conn: Connection, buyer_id: int) -> list[DeliveryOrderDTO]:
+    rows = conn.execute(
+        "SELECT * FROM delivery_order WHERE buyer_id = %s ORDER BY id DESC",
+        (buyer_id,),
+    ).fetchall()
+    return [DeliveryOrderDTO.model_validate(row) for row in rows]

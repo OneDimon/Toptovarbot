@@ -55,3 +55,24 @@ class CoreClient:
             )
             resp.raise_for_status()
             return resp.json()
+
+    async def create_delivery(
+        self, buyer_id: int, payload: dict[str, str], key: str
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/delivery/orders",
+                headers={**self._headers(buyer_id), "Idempotency-Key": key},
+                json=payload,
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def list_deliveries(self, buyer_id: int) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(
+                f"{self.base_url}/internal/v1/delivery/orders",
+                headers=self._headers(buyer_id),
+            )
+            response.raise_for_status()
+            return response.json()

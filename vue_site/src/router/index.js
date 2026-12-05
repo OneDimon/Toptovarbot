@@ -3,6 +3,7 @@ import { getInitData, removeTelegramLaunchHash } from '../platform/telegram'
 import { clearSession, fetchSession, signInWithTelegram } from '../shared/session'
 import { getRoleSettings } from '../shared/roleSettings'
 
+import BuyerDeliveriesView from '../features/delivery/BuyerDeliveriesView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import OnboardingView from '../views/OnboardingView.vue'
@@ -62,6 +63,12 @@ const routes = [
     path: '/referral',
     name: 'referralUser',
     component: ReferralUser
+  },
+  {
+    path: '/deliveries',
+    name: 'BuyerDeliveries',
+    component: BuyerDeliveriesView,
+    meta: { requiresAuth: true, requiredRole: 'buyer' }
   },
   ...catalogRoutes,
   ...publicationRoutes,

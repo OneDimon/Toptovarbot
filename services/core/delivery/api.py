@@ -1,8 +1,14 @@
 from fastapi import APIRouter, Depends, Header, Request
 
 from core.auth import require_service_token
-from core.delivery.operations import take_delivery
-from core.delivery.schemas import TakeDeliveryRequest, TakeDeliveryResponse
+from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
+from core.delivery.operations import create_delivery, list_buyer_deliveries, take_delivery
+from core.users.roles import require_ready_role
+from core.delivery.schemas import (
+    CreateDeliveryRequest, DeliveryOrderDTO, TakeDeliveryRequest, TakeDeliveryResponse,
+)
+
+public_router = APIRouter(prefix="/api/v1/deliveries", tags=["delivery"])
 
 router = APIRouter(
     prefix="/internal/v1/delivery",
@@ -20,3 +26,47 @@ def take_delivery_endpoint(
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         return take_delivery(conn, payload=payload, idempotency_key=idempotency_key)
+
+
+
+@public_router.post("", status_code=201, dependencies=[Depends(require_csrf_and_origin)])
+def public_create_delivery(
+    payload: CreateDeliveryRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    key: str = Header(alias="Idempotency-Key"),
+) -> DeliveryOrderDTO:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        return create_delivery(conn, session.user_id, payload, key)
+
+
+@public_router.get("")
+def public_list_deliveries(
+    request: Request, session: SessionUser = Depends(get_current_session),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        return list_buyer_deliveries(conn, session.user_id)
+
+
+@router.post("/orders", status_code=201)
+def bot_create_delivery(
+    payload: CreateDeliveryRequest,
+    request: Request,
+    buyer_id: int = Header(alias="X-TT-Acting-User", gt=0),
+    key: str = Header(alias="Idempotency-Key"),
+) -> DeliveryOrderDTO:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, buyer_id, "buyer")
+        return create_delivery(conn, buyer_id, payload, key)
+
+
+@router.get("/orders")
+def bot_list_deliveries(
+    request: Request,
+    buyer_id: int = Header(alias="X-TT-Acting-User", gt=0),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, buyer_id, "buyer")
+        return list_buyer_deliveries(conn, buyer_id)

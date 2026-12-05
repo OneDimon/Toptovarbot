@@ -1,5 +1,7 @@
 from datetime import datetime
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class TakeDeliveryRequest(BaseModel):
@@ -24,3 +26,15 @@ class TakeDeliveryResponse(BaseModel):
     order: DeliveryOrderDTO
     outbox_event_id: int
     idempotent_replay: bool = False
+
+
+DeliveryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+DeliveryAddress = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class CreateDeliveryRequest(BaseModel):
+    description: DeliveryText
+    address_from: DeliveryAddress
+    address_to: DeliveryAddress
