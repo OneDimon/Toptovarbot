@@ -1,3 +1,4 @@
+from uuid import uuid4
 import os
 
 from fastapi.testclient import TestClient
@@ -97,7 +98,7 @@ def test_role_settings_gate_survey_without_switching_active_role(client: TestCli
 def test_ready_buyer_can_start_survey_using_catalog_sellers(client: TestClient) -> None:
     buyer_id, seller_id = 990000000107, 990000000108
     csrf = _login_buyer(client, buyer_id=buyer_id)
-    category_name = 'Тест категории для опроса'
+    category_name = f'Опрос QA {uuid4().hex}'
     with psycopg.connect(_test_dsn()) as conn:
         category = conn.execute(
             """

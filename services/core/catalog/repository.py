@@ -52,16 +52,21 @@ class CatalogRepository:
                     SELECT user_id, CASE
                         WHEN %(category_three)s <> ''
                              AND LOWER(TRIM(category_three)) = LOWER(%(category_three)s)
-                             AND (%(category_two)s = '' OR LOWER(TRIM(category_two)) = LOWER(%(category_two)s))
+                             AND (%(category_two)s = ''
+                                  OR NULLIF(TRIM(category_two), '') IS NULL
+                                  OR LOWER(TRIM(category_two)) = LOWER(%(category_two)s))
                             THEN 3
                         WHEN %(category_two)s <> ''
                              AND LOWER(TRIM(category_two)) = LOWER(%(category_two)s)
                             THEN 2
-                        WHEN %(category_one)s <> '' THEN 1
+                        WHEN %(category_one)s <> ''
+                             AND LOWER(TRIM(category)) = LOWER(%(category_one)s) THEN 1
                         ELSE 0
                     END AS match_level
                     FROM product
-                    WHERE %(category_one)s = '' OR LOWER(TRIM(category)) = LOWER(%(category_one)s)
+                    WHERE %(category_one)s = ''
+                       OR NULLIF(TRIM(category), '') IS NULL
+                       OR LOWER(TRIM(category)) = LOWER(%(category_one)s)
                 )
                 SELECT DISTINCT user_id FROM matches
                 WHERE match_level > 0 AND match_level = (SELECT MAX(match_level) FROM matches)
