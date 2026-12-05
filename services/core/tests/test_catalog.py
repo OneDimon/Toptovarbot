@@ -115,7 +115,7 @@ def ensure_schema() -> None:
                 """
                 INSERT INTO product (user_id, category, category_two, category_three, name)
                 VALUES
-                    (910002, 'Электроника', 'Смартфоны', 'Чехлы', 'Синий чехол'),
+                    (910002, 'Электроника для CAT-02', 'Смартфоны', 'Чехлы', 'Синий чехол'),
                     (910003, 'Продукты', 'Напитки', 'Соки', 'Яблочный сок')
                 """
             )
@@ -141,7 +141,7 @@ def test_cat_02_sellers_by_category_tov_019_and_empty() -> None:
         res_lvl2 = find_sellers_by_category(
             conn,
             SellersByCategoryRequest(
-                category_one="Электроника",
+                category_one="Электроника для CAT-02",
                 category_two="  смартфоны ",
                 category_three="Несуществующая",
                 buyer_id=910001,
