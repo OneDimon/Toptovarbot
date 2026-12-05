@@ -2850,6 +2850,28 @@
               ],
               "title": "Tt Session"
             }
+          },
+          {
+            "name": "category_one",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Category One"
+            }
+          },
+          {
+            "name": "category_two",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "default": "",
+              "title": "Category Two"
+            }
           }
         ],
         "responses": {

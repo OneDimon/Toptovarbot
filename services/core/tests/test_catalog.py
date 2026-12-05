@@ -162,7 +162,7 @@ def test_cat_02_sellers_by_category_tov_019_and_empty() -> None:
         empty_res = find_sellers_by_category(
             conn,
             SellersByCategoryRequest(
-                category_one="Пустая",
+                category_one="Пустая для проверки выдачи QA",
                 category_two="Без товаров",
                 category_three="Ничего",
             ),

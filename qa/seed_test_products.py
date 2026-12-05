@@ -11,10 +11,7 @@ from psycopg.rows import dict_row
 
 from seed_test_users import FIRST_TEST_ID, ROLES, TEST_DB, seed_profiles
 
-PHOTO = (
-    "data:image/png;base64,"
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgqHj2HwAEgQJ3RQMXWwAAAABJRU5ErkJggg=="
-)
+PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGPQjVpAEmIY1TCqYcGw1QAAYn0nENi9gqcAAAAASUVORK5CYII="
 ADJECTIVES = ("Базовый", "Компактный", "Усиленный", "Дорожный", "Универсальный")
 SELLERS = ("seller_a", "seller_b", "all_roles")
 
@@ -36,6 +33,10 @@ def make_catalog(conn, seed: int, count: int, fixed_category_id: int | None) -> 
     if not categories:
         raise ValueError("Загрузите справочник категорий в toptovar_test.")
     specific = next((category for category in categories if category["id"] == fixed_category_id), None)
+    if fixed_category_id is None:
+        categories = [category for category in categories if category["category_one"] not in {"Тест", "Пустая"}]
+        if not categories:
+            raise ValueError("Для случайного выбора загрузите категории каталога или укажите --category-id.")
     if fixed_category_id is not None and not specific:
         raise ValueError(f"В справочнике нет полной категории с ID {fixed_category_id}.")
 
