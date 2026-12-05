@@ -64,13 +64,25 @@ class CatalogRepository:
                         ELSE 0
                     END AS match_level
                     FROM product
-                    WHERE %(category_one)s = ''
-                       OR NULLIF(TRIM(category), '') IS NULL
-                       OR LOWER(TRIM(category)) = LOWER(%(category_one)s)
+                    WHERE available IS NOT FALSE
+                      AND (%(category_one)s = ''
+                           OR NULLIF(TRIM(category), '') IS NULL
+                           OR LOWER(TRIM(category)) = LOWER(%(category_one)s))
+                ), scope AS (
+                    SELECT CASE
+                        WHEN %(category_three)s <> ''
+                             AND COUNT(*) FILTER (WHERE match_level = 3) >= 10 THEN 3
+                        WHEN %(category_two)s <> ''
+                             AND COUNT(*) FILTER (WHERE match_level >= 2) >= 10 THEN 2
+                        ELSE 1
+                    END AS minimum_level
+                    FROM matches
                 )
-                SELECT DISTINCT user_id FROM matches
-                WHERE match_level > 0 AND match_level = (SELECT MAX(match_level) FROM matches)
-                ORDER BY user_id
+                SELECT user_id
+                FROM matches CROSS JOIN scope
+                WHERE match_level >= minimum_level
+                GROUP BY user_id
+                ORDER BY MAX(match_level) DESC, user_id ASC
                 """,
                 params,
             )
@@ -104,9 +116,9 @@ class CatalogRepository:
                     LIMIT 1
                 ) AS l ON true
                 WHERE u.user_id = ANY(%s)
-                ORDER BY u.user_id ASC
+                ORDER BY array_position(%s::bigint[], u.user_id)
                 """,
-                (user_ids,),
+                (user_ids, user_ids),
             )
             return list(cur.fetchall())
 

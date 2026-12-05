@@ -69,7 +69,8 @@ def ensure_schema() -> None:
                     category VARCHAR(100),
                     category_two VARCHAR(100),
                     category_three VARCHAR(100),
-                    name VARCHAR(255)
+                    name VARCHAR(255),
+                    available BOOLEAN DEFAULT TRUE
                 )
                 """
             )
@@ -170,22 +171,47 @@ def test_cat_02_sellers_by_category_tov_019_and_empty() -> None:
         assert empty_res.sellers == []
 
 
-def test_catalog_path_filters_suggestions_and_sellers() -> None:
+def test_catalog_path_filters_suggestions_and_expands_below_ten_products() -> None:
     with psycopg.connect(_test_dsn(), row_factory=dict_row) as conn:
         with conn.transaction(force_rollback=True):
             conn.execute(
-                """INSERT INTO product (user_id, category, category_two, category_three, name)
-                   VALUES (910003, 'Продукты', 'Смартфоны', 'Чехлы', 'Товар другой ветки')"""
+                """INSERT INTO product (user_id, category, category_two, category_three, name, available)
+                   SELECT 910002, 'Порог QA', 'Группа', 'Точная', 'Точный товар', TRUE
+                   FROM generate_series(1, 9)"""
+            )
+            conn.execute(
+                """INSERT INTO product (user_id, category, category_two, category_three, name, available)
+                   VALUES (910003, 'Порог QA', 'Группа', 'Соседняя', 'Соседний товар', TRUE),
+                          (910001, 'Порог QA', 'Другая группа', 'Другая', 'Товар раздела', TRUE),
+                          (910003, 'Чужой раздел', 'Группа', 'Точная', 'Чужой товар', TRUE)"""
             )
             suggestions = search_categories(
                 conn, query="чехлы", category_one="Электроника", category_two="Ноутбуки",
             )
             assert [item.category_three for item in suggestions.items] == ["Чехлы для ноутбуков"]
-            for category_two, category_three in (("Смартфоны", "Чехлы"), ("Смартфоны", ""), ("", "")):
-                result = find_sellers_by_category(conn, SellersByCategoryRequest(
-                    category_one="Электроника", category_two=category_two, category_three=category_three,
-                ))
-                assert [seller.user_id for seller in result.sellers] == [910002]
+            payload = SellersByCategoryRequest(
+                category_one="Порог QA", category_two="Группа", category_three="Точная",
+            )
+
+            def seller_ids(request=payload):
+                result = find_sellers_by_category(conn, request)
+                return [seller.user_id for seller in result.sellers]
+
+            assert seller_ids() == [910002, 910003]
+            conn.execute(
+                """UPDATE product SET available = FALSE
+                   WHERE id = (SELECT min(id) FROM product WHERE category = 'Порог QA' AND category_three = 'Точная')"""
+            )
+            assert seller_ids() == [910002, 910003, 910001]
+            assert seller_ids(payload.model_copy(update={"category_two": "", "category_three": ""})) == [
+                910001, 910002, 910003
+            ]
+            conn.execute("UPDATE product SET available = TRUE WHERE category = 'Порог QA'")
+            conn.execute(
+                """INSERT INTO product (user_id, category, category_two, category_three, name, available)
+                   VALUES (910002, 'Порог QA', 'Группа', 'Точная', 'Десятый точный товар', TRUE)"""
+            )
+            assert seller_ids() == [910002]
 
 
 def test_catalog_sqli_in_search() -> None:

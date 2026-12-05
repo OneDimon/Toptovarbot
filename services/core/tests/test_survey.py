@@ -99,15 +99,16 @@ def test_ready_buyer_can_start_survey_using_catalog_sellers(client: TestClient) 
     buyer_id, seller_id = 990000000107, 990000000108
     csrf = _login_buyer(client, buyer_id=buyer_id)
     category_name = f'Опрос QA {uuid4().hex}'
+    category_root = category_name
     with psycopg.connect(_test_dsn()) as conn:
         category = conn.execute(
             """
             INSERT INTO categories_product (category_one, category_two, category_three)
-            VALUES ('Тест', 'Опрос', %s)
+            VALUES (%s, 'Опрос', %s)
             ON CONFLICT (category_three) DO UPDATE SET category_two = EXCLUDED.category_two
             RETURNING id
             """,
-            (category_name,),
+            (category_root, category_name),
         ).fetchone()
         assert category is not None
         conn.execute("INSERT INTO users (user_id) VALUES (%s) ON CONFLICT DO NOTHING", (seller_id,))
