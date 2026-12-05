@@ -40,6 +40,13 @@ class CatalogRepository:
         category_two: str,
         category_three: str,
     ) -> list[int]:
+        return [row["user_id"] for row in self.find_seller_category_matches(
+            conn, category_one, category_two, category_three,
+        )]
+
+    def find_seller_category_matches(
+        self, conn: Connection, category_one: str, category_two: str, category_three: str,
+    ) -> list[dict[str, Any]]:
         params = {
             "category_one": category_one.strip(),
             "category_two": category_two.strip(),
@@ -49,7 +56,10 @@ class CatalogRepository:
             cur.execute(
                 """
                 WITH matches AS (
-                    SELECT user_id, CASE
+                    SELECT user_id, COALESCE(TRIM(category), '') AS category_one,
+                           COALESCE(TRIM(category_two), '') AS category_two,
+                           COALESCE(TRIM(category_three), '') AS category_three,
+                           CASE
                         WHEN %(category_three)s <> ''
                              AND LOWER(TRIM(category_three)) = LOWER(%(category_three)s)
                              AND (%(category_two)s = ''
@@ -77,16 +87,25 @@ class CatalogRepository:
                         ELSE 1
                     END AS minimum_level
                     FROM matches
+                ), seller_categories AS (
+                    SELECT user_id, category_one, category_two, category_three, MAX(match_level) AS match_level
+                    FROM matches CROSS JOIN scope
+                    WHERE match_level >= minimum_level
+                    GROUP BY user_id, category_one, category_two, category_three
                 )
-                SELECT user_id
-                FROM matches CROSS JOIN scope
-                WHERE match_level >= minimum_level
+                SELECT user_id, jsonb_agg(
+                    jsonb_build_object(
+                        'category_one', category_one, 'category_two', category_two, 'category_three', category_three
+                    )
+                    ORDER BY match_level DESC, category_one, category_two, category_three
+                ) AS matched_categories
+                FROM seller_categories
                 GROUP BY user_id
                 ORDER BY MAX(match_level) DESC, user_id ASC
                 """,
                 params,
             )
-            return [int(row["user_id"]) for row in cur.fetchall()]
+            return list(cur.fetchall())
 
     def get_sellers_with_contacts(
         self, conn: Connection, user_ids: list[int]

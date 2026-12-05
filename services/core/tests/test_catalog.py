@@ -198,6 +198,10 @@ def test_catalog_path_filters_suggestions_and_expands_below_ten_products() -> No
                 return [seller.user_id for seller in result.sellers]
 
             assert seller_ids() == [910002, 910003]
+            sellers = find_sellers_by_category(conn, payload).sellers
+            assert [[category.category_three for category in seller.matched_categories] for seller in sellers] == [
+                ["Точная"], ["Соседняя"],
+            ]
             conn.execute(
                 """UPDATE product SET available = FALSE
                    WHERE id = (SELECT min(id) FROM product WHERE category = 'Порог QA' AND category_three = 'Точная')"""

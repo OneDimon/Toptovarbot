@@ -13,11 +13,18 @@ class CategorySearchResponse(BaseModel):
     items: list[CategoryItem] = Field(default_factory=list)
 
 
+class MatchedCategory(BaseModel):
+    category_one: str
+    category_two: str
+    category_three: str
+
+
 class SellerContactItem(BaseModel):
     user_id: int
     name: str | None = None
     contact: str | None = None
     location: str | None = None
+    matched_categories: list[MatchedCategory] = Field(default_factory=list)
 
 
 class SellersByCategoryRequest(BaseModel):

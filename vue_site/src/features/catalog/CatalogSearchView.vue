@@ -15,10 +15,18 @@
       <p v-else-if="error" role="alert">{{ error }}</p>
       <p v-else-if="!sellers.length">Продавцы в этой категории не найдены.</p>
       <ul v-else class="catalog-search__seller-list">
-        <li v-for="seller in sellers" :key="seller.user_id">
+        <li v-for="seller in sellers" :key="seller.user_id" class="catalog-search__seller">
           <strong>{{ seller.name || `Продавец #${seller.user_id}` }}</strong>
           <span v-if="seller.contact">{{ seller.contact }}</span>
           <span v-if="seller.location">{{ seller.location }}</span>
+          <div v-if="seller.matched_categories?.length" class="catalog-search__seller-categories">
+            <span>Категории в выдаче</span>
+            <ul>
+              <li v-for="category in seller.matched_categories" :key="categoryLabel(category)">
+                {{ categoryLabel(category) }}
+              </li>
+            </ul>
+          </div>
         </li>
       </ul>
     </div>
@@ -86,7 +94,12 @@ onBeforeUnmount(() => {
 .catalog-search__results h2 { margin: 0; font-size: 1.25rem; }
 .catalog-search__path { color: #475569; }
 .catalog-search__seller-list { list-style: none; padding: 0; margin: 0; }
-.catalog-search__seller-list li { display: grid; gap: .3rem; padding: .8rem 0; border-top: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+.catalog-search__seller { display: grid; gap: .3rem; padding: .8rem 0; border-top: 1px solid #e2e8f0; overflow-wrap: anywhere; }
+
+.catalog-search__seller-categories { margin-top: .35rem; }
+.catalog-search__seller-categories > span { color: #475569; font-size: .875rem; font-weight: 650; }
+.catalog-search__seller-categories ul { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0 0; padding: 0; list-style: none; }
+.catalog-search__seller-categories li { padding: .3rem .6rem; border-radius: 8px; background: #eff6ff; color: #1e3a8a; font-size: .875rem; max-width: 100%; }
 
 @media (max-width: 480px) {
   .catalog-search__form { grid-template-columns: minmax(0, 1fr); }

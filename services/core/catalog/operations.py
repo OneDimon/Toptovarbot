@@ -53,14 +53,19 @@ def find_sellers_by_category(
     repo: CatalogRepository | None = None,
 ) -> SellersByCategoryResponse:
     repository = repo or CatalogRepository()
-    seller_ids = repository.find_seller_ids_by_category(
+    matches = repository.find_seller_category_matches(
         conn,
         category_one=payload.category_one,
         category_two=payload.category_two,
         category_three=payload.category_three,
     )
+    categories_by_seller = {row["user_id"]: row["matched_categories"] for row in matches}
+    seller_ids = list(categories_by_seller)
     seller_rows = repository.get_sellers_with_contacts(conn, seller_ids)
-    sellers = [SellerContactItem(**row) for row in seller_rows]
+    sellers = [
+        SellerContactItem(**row, matched_categories=categories_by_seller[row["user_id"]])
+        for row in seller_rows
+    ]
 
     link: str | None = None
     if payload.save_history and payload.buyer_id is not None:

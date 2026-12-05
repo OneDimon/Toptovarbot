@@ -6548,6 +6548,13 @@
               }
             ],
             "title": "Location"
+          },
+          "matched_categories": {
+            "items": {
+              "$ref": "#/components/schemas/MatchedCategory"
+            },
+            "type": "array",
+            "title": "Matched Categories"
           }
         },
         "type": "object",
@@ -7413,6 +7420,29 @@
           "photo_url"
         ],
         "title": "SurveyPhotoUpload"
+      },
+      "MatchedCategory": {
+        "properties": {
+          "category_one": {
+            "type": "string",
+            "title": "Category One"
+          },
+          "category_two": {
+            "type": "string",
+            "title": "Category Two"
+          },
+          "category_three": {
+            "type": "string",
+            "title": "Category Three"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_one",
+          "category_two",
+          "category_three"
+        ],
+        "title": "MatchedCategory"
       }
     }
   }
