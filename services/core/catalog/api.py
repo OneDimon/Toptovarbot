@@ -59,6 +59,8 @@ def public_search_categories(
     request: Request,
     q: str = Query(default="", max_length=200),
     limit: int = Query(default=50, ge=1, le=200),
+    category_one: str = Query(default="", max_length=200),
+    category_two: str = Query(default="", max_length=200),
     session: SessionUser = Depends(get_current_session),
 ) -> CategorySearchResponse:
     db_pool = request.app.state.db_pool
@@ -66,7 +68,7 @@ def public_search_categories(
         settings = get_role_settings(conn, session.user_id)
         if not (settings.buyer.ready or settings.seller.ready):
             require_ready_role(conn, session.user_id, "buyer")
-        return search_categories(conn, query=q, limit=limit)
+        return search_categories(conn, query=q, limit=limit, category_one=category_one, category_two=category_two)
 
 
 @public_router.post(

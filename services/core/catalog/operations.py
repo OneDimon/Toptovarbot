@@ -24,9 +24,12 @@ def search_categories(
     query: str = "",
     limit: int = 50,
     repo: CatalogRepository | None = None,
+    *, category_one: str = "", category_two: str = "",
 ) -> CategorySearchResponse:
     repository = repo or CatalogRepository()
-    rows = repository.search_categories(conn, query=query, limit=limit)
+    rows = repository.search_categories(
+        conn, query=query, limit=limit, category_one=category_one, category_two=category_two,
+    )
     items = [
         CategoryItem(
             id=row.get("id"),

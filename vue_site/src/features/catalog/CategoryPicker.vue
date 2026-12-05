@@ -47,7 +47,7 @@
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
 
-const props = defineProps({ id: { type: String, required: true }, disabled: Boolean })
+const props = defineProps({ id: { type: String, required: true }, disabled: Boolean, allowParent: Boolean })
 const emit = defineEmits(['select'])
 const query = ref('')
 const categories = ref([])
@@ -57,6 +57,7 @@ const suggesting = ref(false)
 const categoryError = ref('')
 let timer
 let categoryRequest
+let lastSelection
 
 const listId = `${props.id}-options`
 const optionId = index => `${props.id}-option-${index}`
@@ -81,7 +82,7 @@ function changeQuery(value) {
   closeSuggestions()
   categories.value = []
   categoryError.value = ''
-  if (!value.trim()) return
+  if (!value.trim() || exactSelection()) return
   menuOpen.value = true
   suggesting.value = true
   timer = setTimeout(searchCategories, 220)
@@ -92,14 +93,28 @@ function editQuery(value) {
   changeQuery(value)
 }
 
+function exactSelection() {
+  if (!lastSelection) return null
+  const path = query.value.split('→').map(part => part.trim()).filter(Boolean)
+  const levels = [lastSelection.category_one, lastSelection.category_two, lastSelection.category_three].filter(Boolean)
+  if (!path.length || !path.every((part, index) => part.toLowerCase() === levels[index]?.toLowerCase())) return null
+  if (path.length === levels.length) return lastSelection
+  if (!props.allowParent) return null
+  return { category_one: levels[0], category_two: path.length > 1 ? levels[1] : '', category_three: '' }
+}
+
 function openSuggestions() {
-  if (query.value.trim() && !menuOpen.value) changeQuery(query.value)
+  if (query.value.trim() && !menuOpen.value && !exactSelection()) changeQuery(query.value)
 }
 
 async function searchCategories() {
   clearTimeout(timer)
-  const term = query.value.trim()
-  if (!term) return
+  const parts = query.value.split('→').map(part => part.trim())
+  const term = parts.at(-1)
+  if (!term && parts.length === 1) return
+  const params = { q: term, limit: 12 }
+  if (parts.length > 1) params.category_one = parts[0]
+  if (parts.length > 2) params.category_two = parts[1]
   categoryRequest?.abort()
   const request = new AbortController()
   categoryRequest = request
@@ -108,7 +123,7 @@ async function searchCategories() {
   categoryError.value = ''
   try {
     const { data } = await apiClient.get('/api/v1/catalog/categories/search', {
-      params: { q: term, limit: 12 },
+      params,
       signal: request.signal
     })
     if (!request.signal.aborted) {
@@ -134,14 +149,15 @@ function moveSelection(direction) {
 }
 
 function submitSearch() {
-  const match = menuOpen.value && categories.value[active.value]
+  const match = (menuOpen.value && categories.value[active.value]) || exactSelection()
   if (match) selectCategory(match)
-  else if (categories.value.length === 1 && menuOpen.value) selectCategory(categories.value[0])
+  else if (categories.value.length === 1) selectCategory(categories.value[0])
   else searchCategories()
 }
 
 function selectCategory(category) {
   closeSuggestions()
+  if (category.id) lastSelection = category
   query.value = categoryLabel(category)
   emit('select', category)
 }

@@ -5,41 +5,31 @@ from psycopg import Connection
 
 class CatalogRepository:
     def search_categories(
-        self, conn: Connection, query: str, limit: int = 50
+        self, conn: Connection, query: str, limit: int = 50, *,
+        category_one: str = "", category_two: str = "",
     ) -> list[dict[str, Any]]:
         cleaned = query.strip()
+        pattern = f"%{cleaned}%"
         with conn.cursor() as cur:
-            if not cleaned:
-                cur.execute(
-                    """
-                    SELECT id, category_one, category_two, category_three
-                    FROM categories_product
-                    ORDER BY id ASC
-                    LIMIT %s
-                    """,
-                    (limit,),
-                )
-                return list(cur.fetchall())
-
-            pattern = f"%{cleaned}%"
             cur.execute(
                 """
                 SELECT id, category_one, category_two, category_three
                 FROM categories_product
-                WHERE category_one ILIKE %s
-                   OR category_two ILIKE %s
-                   OR category_three ILIKE %s
-                ORDER BY
-                    CASE
-                        WHEN LOWER(TRIM(category_three)) = LOWER(%s) THEN 0
-                        WHEN LOWER(TRIM(category_two)) = LOWER(%s) THEN 1
-                        WHEN LOWER(TRIM(category_one)) = LOWER(%s) THEN 2
-                        ELSE 3
-                    END,
-                    id ASC
-                LIMIT %s
+                WHERE (%(category_one)s = '' OR LOWER(TRIM(category_one)) = LOWER(%(category_one)s))
+                  AND (%(category_two)s = '' OR LOWER(TRIM(category_two)) = LOWER(%(category_two)s))
+                  AND (%(query)s = '' OR category_one ILIKE %(pattern)s OR category_two ILIKE %(pattern)s
+                       OR category_three ILIKE %(pattern)s)
+                ORDER BY CASE
+                    WHEN %(query)s = '' THEN 0
+                    WHEN LOWER(TRIM(category_three)) = LOWER(%(query)s) THEN 0
+                    WHEN LOWER(TRIM(category_two)) = LOWER(%(query)s) THEN 1
+                    WHEN LOWER(TRIM(category_one)) = LOWER(%(query)s) THEN 2
+                    ELSE 3
+                END, id
+                LIMIT %(limit)s
                 """,
-                (pattern, pattern, pattern, cleaned, cleaned, cleaned, limit),
+                {"category_one": category_one.strip(), "category_two": category_two.strip(),
+                 "pattern": pattern, "query": cleaned, "limit": limit},
             )
             return list(cur.fetchall())
 
@@ -50,54 +40,36 @@ class CatalogRepository:
         category_two: str,
         category_three: str,
     ) -> list[int]:
-        c1 = category_one.strip()
-        c2 = category_two.strip()
-        c3 = category_three.strip()
-
+        params = {
+            "category_one": category_one.strip(),
+            "category_two": category_two.strip(),
+            "category_three": category_three.strip(),
+        }
         with conn.cursor() as cur:
-            if c3:
-                cur.execute(
-                    """
-                    SELECT DISTINCT user_id
+            cur.execute(
+                """
+                WITH matches AS (
+                    SELECT user_id, CASE
+                        WHEN %(category_three)s <> ''
+                             AND LOWER(TRIM(category_three)) = LOWER(%(category_three)s)
+                             AND (%(category_two)s = '' OR LOWER(TRIM(category_two)) = LOWER(%(category_two)s))
+                            THEN 3
+                        WHEN %(category_two)s <> ''
+                             AND LOWER(TRIM(category_two)) = LOWER(%(category_two)s)
+                            THEN 2
+                        WHEN %(category_one)s <> '' THEN 1
+                        ELSE 0
+                    END AS match_level
                     FROM product
-                    WHERE LOWER(TRIM(category_three)) = LOWER(%s)
-                    ORDER BY user_id ASC
-                    """,
-                    (c3,),
+                    WHERE %(category_one)s = '' OR LOWER(TRIM(category)) = LOWER(%(category_one)s)
                 )
-                rows = cur.fetchall()
-                if rows:
-                    return [int(r["user_id"]) for r in rows]
-
-            if c2:
-                cur.execute(
-                    """
-                    SELECT DISTINCT user_id
-                    FROM product
-                    WHERE LOWER(TRIM(category_two)) = LOWER(%s)
-                    ORDER BY user_id ASC
-                    """,
-                    (c2,),
-                )
-                rows = cur.fetchall()
-                if rows:
-                    return [int(r["user_id"]) for r in rows]
-
-            if c1:
-                cur.execute(
-                    """
-                    SELECT DISTINCT user_id
-                    FROM product
-                    WHERE LOWER(TRIM(category)) = LOWER(%s)
-                    ORDER BY user_id ASC
-                    """,
-                    (c1,),
-                )
-                rows = cur.fetchall()
-                if rows:
-                    return [int(r["user_id"]) for r in rows]
-
-        return []
+                SELECT DISTINCT user_id FROM matches
+                WHERE match_level > 0 AND match_level = (SELECT MAX(match_level) FROM matches)
+                ORDER BY user_id
+                """,
+                params,
+            )
+            return [int(row["user_id"]) for row in cur.fetchall()]
 
     def get_sellers_with_contacts(
         self, conn: Connection, user_ids: list[int]

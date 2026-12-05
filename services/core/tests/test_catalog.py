@@ -170,6 +170,24 @@ def test_cat_02_sellers_by_category_tov_019_and_empty() -> None:
         assert empty_res.sellers == []
 
 
+def test_catalog_path_filters_suggestions_and_sellers() -> None:
+    with psycopg.connect(_test_dsn(), row_factory=dict_row) as conn:
+        with conn.transaction(force_rollback=True):
+            conn.execute(
+                """INSERT INTO product (user_id, category, category_two, category_three, name)
+                   VALUES (910003, 'Продукты', 'Смартфоны', 'Чехлы', 'Товар другой ветки')"""
+            )
+            suggestions = search_categories(
+                conn, query="чехлы", category_one="Электроника", category_two="Ноутбуки",
+            )
+            assert [item.category_three for item in suggestions.items] == ["Чехлы для ноутбуков"]
+            for category_two, category_three in (("Смартфоны", "Чехлы"), ("Смартфоны", ""), ("", "")):
+                result = find_sellers_by_category(conn, SellersByCategoryRequest(
+                    category_one="Электроника", category_two=category_two, category_three=category_three,
+                ))
+                assert [seller.user_id for seller in result.sellers] == [910002]
+
+
 def test_catalog_sqli_in_search() -> None:
     """SQLi в поиске категорий не ломает запрос и не возвращает лишнего."""
     dsn = _test_dsn()

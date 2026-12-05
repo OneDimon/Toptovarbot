@@ -3,7 +3,7 @@
     <h1>Поиск продавцов</h1>
     <div class="catalog-search__panel">
       <form class="catalog-search__form" @submit.prevent="picker?.submitSearch()">
-        <CategoryPicker id="catalog-category" ref="picker" @select="onCategory" />
+        <CategoryPicker id="catalog-category" ref="picker" allow-parent @select="onCategory" />
         <button type="submit" class="catalog-search__submit" :disabled="!picker?.query?.trim()">Искать</button>
       </form>
     </div>
@@ -40,7 +40,13 @@ const categoryLabel = category =>
   [category.category_one, category.category_two, category.category_three].filter(Boolean).join(' → ')
 
 function onCategory(category) {
-  if (category) selectCategory(category)
+  if (category) {
+    selectCategory(category)
+  } else {
+    sellerRequest?.abort()
+    selectedCategory.value = null
+    loading.value = false
+  }
 }
 
 async function selectCategory(category) {
