@@ -65,7 +65,7 @@ const routes = [
     component: ReferralUser
   },
   {
-    path: '/deliveries',
+    path: '/deliveries/:orderId?',
     name: 'BuyerDeliveries',
     component: BuyerDeliveriesView,
     meta: { requiresAuth: true, requiredRole: 'buyer' }

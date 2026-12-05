@@ -1,45 +1,60 @@
 <template>
   <section class="deliveries">
     <h1>Мои заявки на отгрузку</h1>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <form v-if="draft && !review" @submit.prevent="prepare">
-      <label>Описание груза <textarea v-model.trim="draft.description" required maxlength="2000" /></label>
-      <label>Откуда забрать <input v-model.trim="draft.address_from" required maxlength="500"></label>
-      <label>Куда доставить <input v-model.trim="draft.address_to" required maxlength="500"></label>
-      <button type="submit">Проверить заявку</button>
-      <button type="button" @click="discard">Отменить черновик</button>
-    </form>
-    <div v-else-if="review">
-      <h2>Проверьте заявку</h2>
-      <p>{{ review.payload.description }}</p>
-      <p>Откуда: {{ review.payload.address_from }}</p>
-      <p>Куда: {{ review.payload.address_to }}</p>
-      <button :disabled="saving" @click="confirmOrder">Подтвердить заявку</button>
-      <button :disabled="saving || review.attempted" @click="discard">Отменить черновик</button>
-    </div>
-    <button v-else @click="draft = emptyDraft()">Новая заявка</button>
-    <p v-if="created" role="status">Заявка №{{ created }} создана.</p>
-    <p v-if="loading">Загрузка заявок…</p>
-    <p v-else-if="loadError" role="alert">
-      Не удалось загрузить заявки.
-      <button @click="loadOrders">Повторить</button>
-    </p>
-    <p v-else-if="!orders.length">У вас пока нет заявок на отгрузку.</p>
-    <ul v-else>
-      <li v-for="order in orders" :key="order.id">
-        <strong>№{{ order.id }} · {{ statuses[order.status] || order.status }}</strong>
-        <p>{{ order.description }}</p>
-        <p>{{ order.address_from }} → {{ order.address_to }}</p>
-      </li>
-    </ul>
+    <template v-if="route.params.orderId">
+      <RouterLink to="/deliveries">Все заявки</RouterLink>
+      <p v-if="loading">Загрузка заявки…</p>
+      <p v-else-if="loadError" role="alert">{{ loadError }}</p>
+      <article v-else-if="orders[0]">
+        <h2>Заявка №{{ orders[0].id }}</h2>
+        <p>{{ statuses[orders[0].status] || orders[0].status }}</p>
+        <p>{{ orders[0].description }}</p>
+        <p>{{ orders[0].address_from }} → {{ orders[0].address_to }}</p>
+      </article>
+    </template>
+    <template v-else>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <form v-if="draft && !review" @submit.prevent="prepare">
+        <label>Описание груза <textarea v-model.trim="draft.description" required maxlength="2000" /></label>
+        <label>Откуда забрать <input v-model.trim="draft.address_from" required maxlength="500"></label>
+        <label>Куда доставить <input v-model.trim="draft.address_to" required maxlength="500"></label>
+        <button type="submit">Проверить заявку</button>
+        <button type="button" @click="discard">Отменить черновик</button>
+      </form>
+      <div v-else-if="review">
+        <h2>Проверьте заявку</h2>
+        <p>{{ review.payload.description }}</p>
+        <p>Откуда: {{ review.payload.address_from }}</p>
+        <p>Куда: {{ review.payload.address_to }}</p>
+        <button :disabled="saving" @click="confirmOrder">Подтвердить заявку</button>
+        <button :disabled="saving || review.attempted" @click="discard">Отменить черновик</button>
+      </div>
+      <button v-else @click="draft = emptyDraft()">Новая заявка</button>
+      <p v-if="created" role="status">Заявка №{{ created }} создана.</p>
+      <p v-if="loading">Загрузка заявок…</p>
+      <p v-else-if="loadError" role="alert">
+        Не удалось загрузить заявки.
+        <button @click="loadOrders">Повторить</button>
+      </p>
+      <p v-else-if="!orders.length">У вас пока нет заявок на отгрузку.</p>
+      <ul v-else>
+        <li v-for="order in orders" :key="order.id">
+          <RouterLink :to="{ name: 'BuyerDeliveries', params: { orderId: order.id } }">№{{ order.id }}</RouterLink> · {{ statuses[order.status] || order.status }}
+          <p>{{ order.description }}</p>
+          <p>{{ order.address_from }} → {{ order.address_to }}</p>
+        </li>
+      </ul>
+    </template>
   </section>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { apiClient, generateUuid } from '../../shared/api/client'
 import { sessionState } from '../../shared/session'
 
+const route = useRoute()
 const endpoint = '/api/v1/deliveries'
 const storageKey = 'toptovar-delivery-confirmation:' + sessionState.user?.user_id
 const statuses = {
@@ -54,7 +69,7 @@ const draft = ref(null)
 const review = ref(null)
 const orders = ref([])
 const error = ref('')
-const loadError = ref(false)
+const loadError = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const created = ref(null)
@@ -75,15 +90,24 @@ function discard() {
   error.value = ''
 }
 
+let loadSequence = 0
+
 async function loadOrders() {
+  const request = ++loadSequence
+  const orderId = route.params.orderId
   loading.value = true
-  loadError.value = false
+  loadError.value = ''
   try {
-    orders.value = (await apiClient.get(endpoint)).data
-  } catch {
-    loadError.value = true
+    const { data } = await apiClient.get(orderId ? endpoint + '/' + encodeURIComponent(orderId) : endpoint)
+    if (request === loadSequence) orders.value = orderId ? [data] : data
+  } catch (failure) {
+    if (request === loadSequence) {
+      loadError.value = failure.normalized?.status === 404
+        ? 'Заявка не найдена.'
+        : 'Не удалось загрузить заявки.'
+    }
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -121,8 +145,9 @@ onMounted(() => {
   } catch {
     review.value = null
   }
-  loadOrders()
 })
+
+watch(() => route.params.orderId, loadOrders, { immediate: true })
 </script>
 
 <style scoped>

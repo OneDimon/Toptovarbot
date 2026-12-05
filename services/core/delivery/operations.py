@@ -135,3 +135,14 @@ def list_buyer_deliveries(conn: Connection, buyer_id: int) -> list[DeliveryOrder
         (buyer_id,),
     ).fetchall()
     return [DeliveryOrderDTO.model_validate(row) for row in rows]
+
+
+
+def get_buyer_delivery(conn: Connection, buyer_id: int, order_id: int) -> DeliveryOrderDTO:
+    row = conn.execute(
+        "SELECT * FROM delivery_order WHERE id = %s AND buyer_id = %s",
+        (order_id, buyer_id),
+    ).fetchone()
+    if row is None:
+        raise CoreError("delivery_not_found", "Заявка не найдена", 404)
+    return DeliveryOrderDTO.model_validate(row)

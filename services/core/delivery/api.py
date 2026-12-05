@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
-from core.delivery.operations import create_delivery, list_buyer_deliveries, take_delivery
+from core.delivery.operations import create_delivery, get_buyer_delivery, list_buyer_deliveries, take_delivery
 from core.users.roles import require_ready_role
 from core.delivery.schemas import (
     CreateDeliveryRequest, DeliveryOrderDTO, TakeDeliveryRequest, TakeDeliveryResponse,
@@ -48,6 +48,15 @@ def public_list_deliveries(
     with request.app.state.db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "buyer")
         return list_buyer_deliveries(conn, session.user_id)
+
+
+@public_router.get("/{order_id}")
+def public_get_delivery(
+    order_id: int, request: Request, session: SessionUser = Depends(get_current_session),
+) -> DeliveryOrderDTO:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        return get_buyer_delivery(conn, session.user_id, order_id)
 
 
 @router.post("/orders", status_code=201)
