@@ -5,6 +5,8 @@
     <p v-if="error" class="error">{{ error }}</p>
     <div v-for="item in requests" :key="item.assignment_id" class="request-card">
       <h3>{{ item.product_name }}</h3>
+      <img v-if="item.photo_url?.startsWith('/api/v1/surveys/photos/')" :src="item.photo_url"
+        alt="Фото товара из опроса" loading="lazy" width="160">
       <p>Статус: {{ item.status }}</p>
       <div class="response-controls">
         <select v-model="drafts[item.assignment_id].response_type">

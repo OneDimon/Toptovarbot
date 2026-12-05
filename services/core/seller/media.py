@@ -111,6 +111,7 @@ def store_media_bytes(
     owner_user_id: int,
     raw_bytes: bytes,
     declared_content_type: str | None = None,
+    namespace: str = "seller",
 ) -> dict:
     """Validate, re-encode, persist to disk, and insert into core_media."""
     reencoded, content_type, ext = validate_and_reencode_image(
@@ -120,7 +121,7 @@ def store_media_bytes(
     media_id: UUID = uuid4()
     sha256 = hashlib.sha256(reencoded).hexdigest()
     size_bytes = len(reencoded)
-    storage_key = f"seller/{owner_user_id}/{media_id}.{ext}"
+    storage_key = f"{namespace}/{owner_user_id}/{media_id}.{ext}"
 
     media_root = Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media"))
     target_path = media_root / storage_key

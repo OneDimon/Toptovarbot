@@ -1,8 +1,14 @@
-from fastapi import APIRouter, Depends, Request
+import os
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi.responses import FileResponse
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.auth.service import require_service_token
 from core.errors import CoreError
+from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.survey.operations import (
     cancel_survey,
     create_survey,
@@ -12,6 +18,7 @@ from core.survey.operations import (
     respond_to_assignment,
 )
 from core.survey.schemas import (
+    SurveyPhotoUpload,
     CreateSurveyRequest,
     OutboxProcessResponse,
     SellerAssignmentItem,
@@ -31,6 +38,48 @@ internal_router = APIRouter(
 
 
 @public_router.post(
+    "/photos", status_code=201, dependencies=[Depends(require_csrf_and_origin)],
+)
+async def upload_survey_photo(
+    request: Request, file: UploadFile, session: SessionUser = Depends(get_current_session),
+) -> SurveyPhotoUpload:
+    raw = await file.read(MAX_PHOTO_BYTES + 1)
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        media = store_media_bytes(
+            conn, owner_user_id=session.user_id, raw_bytes=raw,
+            declared_content_type=file.content_type, namespace="survey",
+        )
+    return SurveyPhotoUpload(photo_url=f"/api/v1/surveys/photos/{media['id']}")
+
+
+@public_router.get("/photos/{media_id}", response_class=FileResponse)
+def read_survey_photo(
+    media_id: UUID, request: Request, session: SessionUser = Depends(get_current_session),
+) -> FileResponse:
+    photo_url = f"/api/v1/surveys/photos/{media_id}"
+    with request.app.state.db_pool.connection() as conn:
+        media = conn.execute(
+            """
+            SELECT storage_key, content_type FROM core_media
+            WHERE id = %s AND starts_with(storage_key, 'survey/')
+              AND (owner_user_id = %s OR EXISTS (
+                SELECT 1 FROM core_surveys s
+                JOIN core_survey_assignments a ON a.survey_id = s.id
+                WHERE s.photo_url = %s AND a.seller_id = %s
+              ))
+            """,
+            (media_id, session.user_id, photo_url, session.user_id),
+        ).fetchone()
+    if not media:
+        raise CoreError("photo_not_found", "Фото не найдено", 404)
+    path = Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media")) / media["storage_key"]
+    if not path.is_file():
+        raise CoreError("photo_not_found", "Фото не найдено", 404)
+    return FileResponse(path, media_type=media["content_type"], headers={"Cache-Control": "private, no-store"})
+
+
+@public_router.post(
     "",
     response_model=SurveyResponse,
     dependencies=[Depends(require_csrf_and_origin)],
@@ -43,6 +92,20 @@ def public_create_survey(
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "buyer")
+        prefix = "/api/v1/surveys/photos/"
+        if payload.photo_url and payload.photo_url.startswith(prefix):
+            try:
+                media_id = UUID(payload.photo_url.removeprefix(prefix))
+            except ValueError as exc:
+                raise CoreError("photo_not_found", "Фото не найдено", 404) from exc
+            owned = conn.execute(
+                """SELECT 1 FROM core_media WHERE id = %s AND owner_user_id = %s
+                   AND starts_with(storage_key, 'survey/')""",
+                (media_id, session.user_id),
+            ).fetchone()
+            if not owned:
+                raise CoreError("photo_not_found", "Фото не найдено", 404)
+            payload = payload.model_copy(update={"photo_url": prefix + str(media_id)})
         return create_survey(conn, buyer_id=session.user_id, payload=payload)
 
 

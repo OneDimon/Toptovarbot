@@ -11,6 +11,10 @@ class AnalogItem(BaseModel):
     comment: str | None = None
 
 
+class SurveyPhotoUpload(BaseModel):
+    photo_url: str
+
+
 class CreateSurveyRequest(BaseModel):
     buyer_id: int | None = None
     category_id: int | None = None
