@@ -222,3 +222,26 @@ def test_take_delivery_rollback_on_error_between_writes() -> None:
                 (str(order_id),),
             )
             assert cur.fetchone() is None
+
+
+
+def test_create_delivery_concurrent_replay_and_history_isolation():
+    dsn = _test_dsn()
+    key = uuid.uuid4().hex
+    payload = CreateDeliveryRequest(description="Box", address_from="A", address_to="B")
+
+    def create_for(buyer_id):
+        with psycopg.connect(dsn, row_factory=dict_row) as conn:
+            return create_delivery(conn, buyer_id, payload, key)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, replay = executor.map(create_for, (900001, 900001))
+    other = create_for(900002)
+    assert first.id == replay.id
+    assert other.id != first.id
+    with psycopg.connect(dsn, row_factory=dict_row) as conn:
+        assert first.id in {order.id for order in list_buyer_deliveries(conn, 900001)}
+        assert first.id not in {order.id for order in list_buyer_deliveries(conn, 900002)}
+        changed = payload.model_copy(update={"description": "Different"})
+        with pytest.raises(CoreError, match="Подтверждение уже использовано"):
+            create_delivery(conn, 900001, changed, key)
