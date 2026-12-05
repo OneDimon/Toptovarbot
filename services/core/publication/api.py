@@ -1,0 +1,122 @@
+from fastapi import APIRouter, Depends, Header, Request
+
+from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
+from core.auth.service import require_service_token
+from core.errors import CoreError
+from core.publication.operations import (
+    claim_outbox,
+    get_product,
+    list_user_products,
+    publish_product,
+    report_outbox_result,
+)
+from core.publication.schemas import (
+    OutboxClaimRequest,
+    OutboxClaimResponse,
+    OutboxResultRequest,
+    OutboxResultResponse,
+    ProductDTO,
+    ProductListResponse,
+    PublishProductRequest,
+    PublishProductResponse,
+)
+from core.users.roles import require_ready_role
+
+public_router = APIRouter(prefix="/api/v1/products", tags=["publication"])
+internal_router = APIRouter(
+    prefix="/internal/v1",
+    tags=["publication"],
+    dependencies=[Depends(require_service_token)],
+)
+
+
+@public_router.post(
+    "/publish",
+    response_model=PublishProductResponse,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_publish_product(
+    payload: PublishProductRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> PublishProductResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        return publish_product(
+            conn,
+            user_id=session.user_id,
+            payload=payload,
+            idempotency_key=idempotency_key,
+        )
+
+
+@public_router.get("", response_model=ProductListResponse)
+def public_list_products(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> ProductListResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        return list_user_products(conn, user_id=session.user_id)
+
+
+@public_router.get("/{product_id}", response_model=ProductDTO)
+def public_get_product(
+    product_id: int,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> ProductDTO:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        product = get_product(conn, product_id=product_id)
+        if product.user_id != session.user_id:
+            raise CoreError("forbidden", "Это товар другого продавца", status_code=403)
+        return product
+
+
+@internal_router.post("/products/publish", response_model=PublishProductResponse)
+def internal_publish_product(
+    payload: PublishProductRequest,
+    request: Request,
+    acting_user_id: int | None = Header(default=None, alias="X-TT-Acting-User"),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> PublishProductResponse:
+    if acting_user_id is None:
+        raise CoreError(
+            code="missing_acting_user",
+            message="X-TT-Acting-User header is required",
+            status_code=400,
+        )
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        return publish_product(
+            conn,
+            user_id=acting_user_id,
+            payload=payload,
+            idempotency_key=idempotency_key,
+        )
+
+
+@internal_router.post("/outbox/claim", response_model=OutboxClaimResponse)
+def internal_claim_outbox(
+    payload: OutboxClaimRequest,
+    request: Request,
+) -> OutboxClaimResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        return claim_outbox(conn, limit=payload.limit)
+
+
+@internal_router.post("/outbox/{event_id}/result", response_model=OutboxResultResponse)
+def internal_outbox_result(
+    event_id: int,
+    payload: OutboxResultRequest,
+    request: Request,
+) -> OutboxResultResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        return report_outbox_result(conn, event_id=event_id, payload=payload)

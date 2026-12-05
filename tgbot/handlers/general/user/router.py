@@ -26,5 +26,6 @@ user_router.callback_query.register(User.confirm_offerta, lambda c: c.data == 'c
 user_router.message.register(User.set_t_phone, lambda message: message.content_type == 'contact')
 user_router.callback_query.register(User.about_bot, lambda c: c.data == 'about_bot')
 user_router.callback_query.register(User.get_contacts_helpers, lambda c: c.data == 'contacts_supports')
+user_router.message.register(User.onboarding_text_fallback, filters.StateFilter(None))
 
 

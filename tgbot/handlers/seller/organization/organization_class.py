@@ -3,7 +3,7 @@ from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
 from database.general.users import UsersDatabase as DB_users
-from database.seller.organization import OrganizationDatabase as DB_organization
+from handlers.seller.core_client import CoreClient
 from states.states import Organization as StateOrganization
 from handlers.base_handler_class import BaseHandler, StepsBase
 from modules.photo_verification_modules import PhotoVerificationModules
@@ -14,8 +14,8 @@ class Organization (StepsBase):
 
     @staticmethod
     async def if_organization(user_id : int) -> bool:
-        organization_data = await DB_organization.get_organization(user_id)
-        return len(organization_data) > 0
+        profile = await CoreClient().get_profile(user_id)
+        return bool(profile.get("organization"))
     def __init__(self):
         name = 'organization'
         module = 'organization'
@@ -46,11 +46,12 @@ class Organization (StepsBase):
     
     async def _after_get_answer(self, call: types.CallbackQuery | types.Message, state: FSMContext):
         state_data = await state.get_data()
+        client = CoreClient()
         if type(call) == types.Message:
-            await DB_organization.add_organization(call.from_user.id, state_data[self.key_data_in_state])
+            await client.update_organization(call.from_user.id, state_data[self.key_data_in_state])
             await self.message_answer(call, 'Организация успешно добавлена/обновлоена')
         elif not (self.key_data_in_state in state_data and state_data[self.key_data_in_state]):
-            await DB_organization.add_organization(call.from_user.id, 'Не указано')
+            await client.update_organization(call.from_user.id, 'Не указано')
     async def _go_to_next_step(self, call: types.CallbackQuery, state: FSMContext):
         from handlers.general.user.user_class import User
         await User.seller(call, state)

@@ -171,7 +171,7 @@ async def done_order_comment(message: types.Message, state: FSMContext, bot: Bot
     from database.general.users import UsersDatabase
     notif = NotificationService(bot)
     loader_user = await UsersDatabase.get_user_from_user_id(message.from_user.id)
-    loader_name = loader_user.get('name') if isinstance(loader_user, dict) else (loader_user[7] if loader_user else f'Грузчик {message.from_user.id}'
+    loader_name = loader_user.get('name') if isinstance(loader_user, dict) else (loader_user[7] if loader_user else f'Грузчик {message.from_user.id}')
     try:
         caption = (
             f"🎉 Ваша заявка <b>#{order_id}</b> выполнена!\n"
@@ -198,7 +198,7 @@ async def done_order_comment(message: types.Message, state: FSMContext, bot: Bot
         )
     # Запросить отзыв о покупателе у грузчика
     buyer_user = await UsersDatabase.get_user_from_user_id(buyer_id)
-    buyer_name = buyer_user.get('name') if isinstance(buyer_user, dict) else (buyer_user[7] if buyer_user else f'Покупатель {buyer_id}'
+    buyer_name = buyer_user.get('name') if isinstance(buyer_user, dict) else (buyer_user[7] if buyer_user else f'Покупатель {buyer_id}')
     await notif.request_review_from_loader_about_buyer(
         loader_id=message.from_user.id,
         buyer_name=buyer_name,

@@ -2,20 +2,20 @@ from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
 from handlers.base_handler_class import BaseHandler, StepsBase
-from database.seller.contacts import ContactsDatabase as DB_contacts
+from handlers.seller.core_client import CoreClient
 
 
 class Contacts (BaseHandler):
 
     @staticmethod
     async def if_contacts(user_id: int) -> bool:
-        all_contacts = await DB_contacts.get_all_contacts(user_id)
+        all_contacts = await CoreClient().list_contacts(user_id)
         return len(all_contacts) > 0
 
     
     @staticmethod
     async def get_all_contacts(user_id: int):
-        all_contacts = await DB_contacts.get_all_contacts(user_id)
+        all_contacts = await CoreClient().list_contacts(user_id)
         all_contacs_dict = {}
         for contact in all_contacts:
             if contact['contacts_type'] in all_contacs_dict:

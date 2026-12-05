@@ -23,8 +23,21 @@ class Confirm(StepsBase):
         return builder
 
     async def _after_get_answer(self, call: types.CallbackQuery | types.Message, state: FSMContext):
+        from handlers.buyer.sellers_survey.core_client import SurveyCoreClient
+
         await self.__message_answer_buyer(call, state)
         await self.__get_sellers_id(call, state)
+        data_state = await state.get_data()
+        core_client = SurveyCoreClient()
+        if core_client.enabled:
+            sellers_raw = data_state.get("seller_survey_sellers_id") or []
+            flat_sellers = [int(s) for sub in sellers_raw for s in (sub if isinstance(sub, list) else [sub])]
+            await core_client.create_survey(
+                buyer_id=call.from_user.id,
+                product_name=str(data_state.get("seller_survey_name_product", "")),
+                photo_url=data_state.get("seller_survey_photo") or None,
+                seller_ids=flat_sellers,
+            )
         hash_result = await self.__send_query_to_seller(call, state)
         await state.clear()
         await asyncio.sleep(900)

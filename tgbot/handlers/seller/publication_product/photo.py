@@ -1,10 +1,12 @@
+import uuid
+
+import httpx
 from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
-from database.seller.product import ProductDatabase as DB_product
-from handlers.base_handler_class import  StepsBase
-from aiogram.types import FSInputFile
+from handlers.base_handler_class import StepsBase
 from config_data.config import *
+from services.bot.client import CoreClient
 
 class Photo (StepsBase):
     def __init__(self):
@@ -46,9 +48,9 @@ class Photo (StepsBase):
        await state.update_data(data_state)
 
     async def _after_get_answer(self, call: types.Message, state: FSMContext):
-        await self.__response_finish(call, state)
-        await self.__save_product(call, state)
-        await self.__publish_product_for_chanel(call, state)
+        published = await self.__publish_via_core(call, state)
+        if published:
+            await self.__response_finish(call, state)
 
     async def __response_finish(self, call: types.Message, state: FSMContext):
         text = await self.__get_respronse_finish_text() 
@@ -64,22 +66,32 @@ class Photo (StepsBase):
         builder.row(types.InlineKeyboardButton(text="📝 опубликовать еще", callback_data="publication_product"))
         return builder.as_markup()
 
-    async def __save_product(self, call: types.Message, state: FSMContext):
+    async def __publish_via_core(self, call: types.Message, state: FSMContext) -> bool:
         data_state = await state.get_data()
-        await DB_product.publication_product(call.from_user.id,
-                                            data_state['publication_product_name'],
-                                            data_state['publication_product_description'],
-                                            data_state['publication_product_price'], 
-                                            data_state['publication_product_category_one_level'],
-                                            data_state['publication_product_category_two_level'],
-                                            data_state['publication_product_category_three_level'],
-                                            data_state['publication_product_photo'],)
-        
-    async def __publish_product_for_chanel(self, call: types.Message, state: FSMContext):
-        data_state = await state.get_data()
-        text = f"{data_state['publication_product_name']}\n {data_state['publication_product_description']} \n цена:  {data_state['publication_product_price']}"
-        photo = FSInputFile(data_state['publication_product_photo'])
-        builder = InlineKeyboardBuilder()
-        builder.row(types.InlineKeyboardButton(text="🤖 В бота", url=LINK_BOT))
-        await call.bot.send_photo(CHANNEL, photo, caption=text , reply_markup=builder.as_markup())
+        core_client = CoreClient()
+        headers = core_client._headers(call.from_user.id)
+        headers["Idempotency-Key"] = str(uuid.uuid4())
+        payload = {
+            "name": data_state["publication_product_name"],
+            "description": data_state["publication_product_description"],
+            "category": data_state["publication_product_category_one_level"] or "",
+            "category_two": data_state["publication_product_category_two_level"] or "",
+            "category_three": data_state["publication_product_category_three_level"] or "",
+            "price": int(data_state["publication_product_price"]),
+            "photo": data_state["publication_product_photo"],
+        }
+        async with httpx.AsyncClient(timeout=core_client.timeout) as client:
+            resp = await client.post(
+                f"{core_client.base_url}/internal/v1/products/publish",
+                headers=headers,
+                json=payload,
+            )
+        if resp.status_code == 429:
+            await self.message_answer(
+                call,
+                "Вы уже публиковали свой товар сегодня! Оплатите подписку или приходите завтра.",
+            )
+            return False
+        resp.raise_for_status()
+        return True
               

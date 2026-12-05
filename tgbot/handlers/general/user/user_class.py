@@ -1,4 +1,5 @@
 from states.states import StateUser
+import re
 from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
@@ -21,6 +22,21 @@ class User (BaseHandler):
             token = start.text.split('verify_')[1].strip()
             from handlers.general.verification.verifier_flow import handle_verify_start
             await handle_verify_start(start, state, token)
+            return
+        if start.text and start.text.startswith('/start login_'):
+            code = start.text.split('login_', 1)[1].strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", code):
+                await User.message_answer(start, "Некорректный код входа. Запросите новую ссылку на сайте.")
+                return
+            from services.bot.client import CoreClient
+            try:
+                await CoreClient().confirm_bot_login(start.from_user.id, code)
+                await User.message_answer(start, "Вход на сайте подтверждён. Вернитесь в браузер.")
+            except Exception:
+                await User.message_answer(start, "Не удалось подтвердить вход. Ссылка устарела или уже использована.")
+            return
+        if start.text and start.text.strip() == '/start share_contact':
+            await User._get_t_phone(start, state)
             return
         userData = await User._search_user(start.from_user.id)
         await User.__get_bot_command(start.bot)
@@ -53,6 +69,14 @@ class User (BaseHandler):
 
     @staticmethod
     async def seller(seller : types.CallbackQuery|types.Message, state : FSMContext):
+        if isinstance(seller, types.CallbackQuery):
+            state_data = await state.get_data()
+            if state_data.get("active_role") == "buyer":
+                await seller.answer(
+                    "Вы уже находитесь в меню покупателя. Для перехода в меню продавца используйте /seller_menu.",
+                    show_alert=True,
+                )
+                return
         from handlers.seller.location.location_class import Location      
         from handlers.seller.contacts.contacts_class import Contacts
         from handlers.seller.organization.organization_class import Organization
@@ -78,6 +102,7 @@ class User (BaseHandler):
     @staticmethod
     async def buyer(call : types.CallbackQuery|types.Message, state : FSMContext):
         await state.clear()
+        await state.update_data(active_role="buyer")
         userData = await User._search_user(call.from_user.id)
         if not userData['city']:
             await User.get_city_states(call, state)
@@ -118,13 +143,22 @@ class User (BaseHandler):
     async def get_city_confirm(call : types.CallbackQuery, state : FSMContext):
         data_state = await state.get_data()
         await DB_users.set_user_city(call.from_user.id, data_state["city"])
+        await state.set_state(None)
+        await state.update_data(active_role="buyer")
         buyer_keyboard = await User.__get_buyer_menu()
         await User.message_answer(call, "Вы вошли как Покупатель!", buyer_keyboard)
 
     @staticmethod
     async def set_user_city(message : types.Message, state : FSMContext):
+        city = (message.text or "").strip()
+        if not city or len(city) > 120 or not any(ch.isalnum() for ch in city):
+            await User.message_answer(
+                message,
+                "Пожалуйста, введите корректное название города (от 1 до 120 символов, с буквами или цифрами).",
+            )
+            return
         await state.set_state(StateUser.register_buyer_get_city_process)
-        await state.set_data({"city" : message.text})
+        await state.set_data({"city": city})
         builder = InlineKeyboardBuilder()
         builder.row(types.InlineKeyboardButton(text="✅ Правильно", callback_data="get_city_confirm"))
         builder.row(types.InlineKeyboardButton(text="🔙 Назад", callback_data="get_city_cancel"))
@@ -139,10 +173,40 @@ class User (BaseHandler):
  
     @staticmethod
     async def set_t_phone(message : types.Message, state : FSMContext):
+        if message.contact.user_id != message.from_user.id:
+            await User.message_answer(message, "Отправьте свой контакт кнопкой «📱 Отправить».")
+            return
         await DB_users.set_t_phone(message.from_user.id, message.contact.phone_number)
+        try:
+            from services.bot.client import CoreClient
+            await CoreClient().sync_contact(
+                acting_user_id=message.from_user.id,
+                phone=message.contact.phone_number,
+                name=message.from_user.full_name,
+            )
+        except Exception:
+            pass
         await User.message_answer(message, "Ваш контакт добавлен", reply_markup=types.ReplyKeyboardRemove())
         await event_dispatcher.dispatch('new_set_t_phone', call=message, state = state)
         await User.start(message, state)
+
+    @staticmethod
+    async def onboarding_text_fallback(message : types.Message, state : FSMContext):
+        userData = await User._search_user(message.from_user.id)
+        if not userData:
+            return
+        if userData.get('offerta') == False:
+            await User.message_answer(
+                message,
+                "Пожалуйста, нажмите кнопку «✔️ Согласен с условиями пользовательского соглашения» под сообщением выше.",
+            )
+            return
+        if userData.get('tfone') in (None, '', 'None'):
+            await User.message_answer(
+                message,
+                "Пожалуйста, отправьте ваш контакт, нажав кнопку «📱 Отправить» ниже.",
+            )
+            return
 
     @staticmethod
     async def get_contacts_helpers(call : types.CallbackQuery, state : FSMContext):
