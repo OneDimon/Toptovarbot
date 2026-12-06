@@ -176,7 +176,7 @@ def test_take_delivery_idempotency_and_conflict(monkeypatch: pytest.MonkeyPatch)
             headers=headers,
         )
         assert r3.status_code == 409
-        assert r3.json()["error"]["code"] == "idempotency_conflict"
+        assert r3.json()["error"]["code"] == "delivery_not_available"
 
 
 def test_take_delivery_concurrent_two_connections() -> None:
