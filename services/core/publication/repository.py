@@ -241,8 +241,9 @@ class PublicationRepository:
                 cur.execute(
                     """
                     UPDATE core_outbox
-                    SET status = 'pending',
+                    SET status = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'pending' END,
                         available_at = NOW() + make_interval(secs => %s),
+                        processed_at = CASE WHEN attempts >= max_attempts THEN NOW() ELSE NULL END,
                         last_error = %s
                     WHERE id = %s
                     RETURNING id, event_type, aggregate_type, aggregate_id, payload,
@@ -251,17 +252,18 @@ class PublicationRepository:
                     (retry_delay_seconds, error, event_id),
                 )
             else:
+                target_status = status if status in ("unhandled", "dead") else "failed"
                 cur.execute(
                     """
                     UPDATE core_outbox
-                    SET status = 'failed',
+                    SET status = %s,
                         processed_at = NOW(),
                         last_error = %s
                     WHERE id = %s
                     RETURNING id, event_type, aggregate_type, aggregate_id, payload,
                               status, attempts, available_at, created_at, processed_at, last_error
                     """,
-                    (error, event_id),
+                    (target_status, error, event_id),
                 )
             event_row = cur.fetchone()
             if event_row is None:

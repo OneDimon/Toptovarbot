@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "task_*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile check
+        run: python -m compileall -q tgbot services
+      - name: Install bot dependencies
+        run: pip install -r tgbot/requirements.txt pytest
+      - name: Run bot e2e tests
+        run: pytest tests/bot_e2e
+
+  core-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: toptovar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      CORE_ENV: test
+      CORE_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/toptovar_test
+      CORE_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/toptovar_test
+      CORE_ALLOWED_ORIGINS: http://localhost,http://testserver,https://testserver
+      PYTHONPATH: services
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install core dependencies
+        run: pip install -r services/core/requirements.txt
+      - name: Bootstrap clean database
+        run: python -m core.devtools.bootstrap_stand --dsn "$CORE_TEST_DATABASE_URL"
+      - name: Run core tests (forward)
+        run: pytest services/core/tests
+      - name: Run core tests (repeat)
+        run: pytest services/core/tests
+
+  vue-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vue_site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: vue_site/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build

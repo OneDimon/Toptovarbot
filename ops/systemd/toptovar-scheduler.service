@@ -1,0 +1,15 @@
+[Unit]
+Description=Toptovar Standalone Scheduler Service
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/toptovar/Toptovarbot
+EnvironmentFile=/etc/toptovar/bot.env
+Environment=PYTHONPATH=/opt/toptovar/Toptovarbot/tgbot:/opt/toptovar/Toptovarbot:/opt/toptovar/Toptovarbot/services
+ExecStart=/opt/toptovar/.venv311/bin/python -m services.scheduler.main
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

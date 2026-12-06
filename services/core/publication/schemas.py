@@ -76,7 +76,7 @@ class OutboxClaimResponse(BaseModel):
 
 
 class OutboxResultRequest(BaseModel):
-    status: Literal["published", "failed", "pending"]
+    status: Literal["published", "failed", "pending", "unhandled", "dead"]
     error: str | None = None
     retry_delay_seconds: int = Field(default=60, ge=1, le=86400)
 

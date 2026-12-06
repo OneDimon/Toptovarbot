@@ -66,11 +66,12 @@ def test_parameterized_queries_reject_sqli_string(monkeypatch):
 
     payload = "x' OR '1'='1"
     asyncio.run(SystemInfoDatabase.get_system_info(payload))
-    asyncio.run(CategoriesProductDatabase.get_three_categories(payload))
+    asyncio.run(CategoriesProductDatabase.get_search_history_user(1, payload))
 
+    assert len(executed) == 2
     for sql_query, params in executed:
         assert payload not in sql_query
-        assert params == (payload,)
+        assert payload in params
 
 
 def test_whitelists_reject_invalid_identifiers():

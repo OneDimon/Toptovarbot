@@ -61,9 +61,30 @@ def ensure_schema() -> None:
             )
             cur.execute(
                 """
-                INSERT INTO users (user_id, name)
-                VALUES (900001, 'Test Buyer'), (900002, 'Loader A'), (900003, 'Loader B')
+                INSERT INTO users (user_id, name, offerta, tfone, subscription, date_end_subscription)
+                VALUES
+                    (900001, 'Test Buyer', TRUE, '+70000000001', FALSE, NULL),
+                    (900002, 'Loader A', TRUE, '+70000000002', TRUE, NOW() + INTERVAL '7 days'),
+                    (900003, 'Loader B', TRUE, '+70000000003', TRUE, NOW() + INTERVAL '7 days')
+                ON CONFLICT (user_id) DO UPDATE SET
+                    offerta = EXCLUDED.offerta,
+                    tfone = EXCLUDED.tfone,
+                    subscription = EXCLUDED.subscription,
+                    date_end_subscription = EXCLUDED.date_end_subscription
+                """
+            )
+            cur.execute(
+                """
+                INSERT INTO location_loader (user_id, market, address, floor)
+                VALUES (900002, 'Садовод', 'Корпус А', 1), (900003, 'Садовод', 'Корпус Б', 2)
                 ON CONFLICT (user_id) DO NOTHING
+                """
+            )
+            cur.execute(
+                """
+                INSERT INTO location_loader_lines (user_id, line_name)
+                VALUES (900002, '1'), (900003, '2')
+                ON CONFLICT (user_id, line_name) DO NOTHING
                 """
             )
         conn.commit()

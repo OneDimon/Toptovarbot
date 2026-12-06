@@ -49,3 +49,5 @@ config.codekit
 # Vue / Node
 vue_site/node_modules/
 vue_site/dist/
+
+vue_site/test-results/
