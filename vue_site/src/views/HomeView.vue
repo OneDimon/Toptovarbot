@@ -54,7 +54,6 @@ import { describeMissingField, getRoleSettings, roleDefinitions } from '../share
 import LoadingState from '../shared/ui/LoadingState.vue'
 import ErrorState from '../shared/ui/ErrorState.vue'
 
-const botUrl = 'https://t.me/BotTovarks_bot'
 const actions = {
   buyer: [
     { to: '/catalog', label: 'Найти продавцов' },
