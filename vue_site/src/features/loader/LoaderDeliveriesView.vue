@@ -59,16 +59,22 @@
 
           <form
             v-else-if="order.status === 'in_progress'"
+            class="complete-form"
             @submit.prevent="completeOrder(order.id)"
           >
-            <label>
-              Фото подтверждения (URL или ID файла) <span class="required-mark" aria-hidden="true">*</span>
-              <input v-model.trim="getForm(order.id).photo_done" required maxlength="2000">
-            </label>
-            <label>
-              Комментарий (необязательно)
-              <input v-model.trim="getForm(order.id).comment_done" maxlength="2000">
-            </label>
+            <PhotoUploadField
+              label="Фото подтверждения"
+              required
+              :disabled="busyId === order.id"
+              :preview-url="getForm(order.id).previewUrl"
+              :error="getForm(order.id).photoError"
+              @select="pickPhoto(order.id, $event)"
+              @clear="clearPhoto(order.id)"
+              @error="getForm(order.id).photoError = $event"
+            />
+            <FormField label="Комментарий" optional-hint="необязательно">
+              <input v-model.trim="getForm(order.id).comment_done" maxlength="2000" :disabled="busyId === order.id">
+            </FormField>
             <button type="submit" :disabled="busyId === order.id">
               Завершить отгрузку
             </button>
@@ -84,7 +90,9 @@ import { onMounted, reactive, ref } from 'vue'
 import { apiClient, generateUuid } from '../../shared/api/client'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
+import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
+import PhotoUploadField from '../../shared/ui/PhotoUploadField.vue'
 
 const statuses = {
   new: 'Ожидает грузчика',
@@ -108,9 +116,27 @@ const completeForms = reactive({})
 
 function getForm(orderId) {
   if (!completeForms[orderId]) {
-    completeForms[orderId] = { photo_done: '', comment_done: '' }
+    completeForms[orderId] = { file: null, previewUrl: '', photoError: '', photo_done: '', comment_done: '' }
   }
   return completeForms[orderId]
+}
+
+function pickPhoto(orderId, file) {
+  const form = getForm(orderId)
+  if (form.previewUrl) URL.revokeObjectURL(form.previewUrl)
+  form.file = file
+  form.previewUrl = URL.createObjectURL(file)
+  form.photoError = ''
+  form.photo_done = ''
+}
+
+function clearPhoto(orderId) {
+  const form = getForm(orderId)
+  if (form.previewUrl) URL.revokeObjectURL(form.previewUrl)
+  form.file = null
+  form.previewUrl = ''
+  form.photoError = ''
+  form.photo_done = ''
 }
 
 async function loadOpen() {
@@ -194,15 +220,28 @@ async function startOrder(orderId) {
 
 async function completeOrder(orderId) {
   const form = getForm(orderId)
-  if (!form.photo_done) return
+  if (!form.file && !form.photo_done) {
+    form.photoError = 'Прикрепите фото подтверждения доставки.'
+    return
+  }
   busyId.value = orderId
   actionError.value = ''
   actionSuccess.value = ''
   try {
+    let photoDone = form.photo_done
+    if (form.file && !photoDone) {
+      const fd = new FormData()
+      fd.append('file', form.file)
+      const { data } = await apiClient.post('/api/v1/deliveries/photos', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      photoDone = data.photo_url
+      form.photo_done = photoDone
+    }
     await apiClient.post(
       `/api/v1/deliveries/${orderId}/complete`,
       {
-        photo_done: form.photo_done,
+        photo_done: photoDone,
         comment_done: form.comment_done || null
       },
       { headers: { 'Idempotency-Key': generateUuid() } }

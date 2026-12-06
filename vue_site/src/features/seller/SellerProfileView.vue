@@ -66,11 +66,14 @@
         </form>
 
         <div class="photo-upload">
-          <label>
-            Фото точки (JPEG, PNG, WEBP до 10 МБ)
-            <input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadPhoto" />
-          </label>
-          <p v-if="location.photo_media_id || location.photo">Фото загружено</p>
+          <PhotoUploadField
+            label="Фото точки"
+            optional-hint="необязательно"
+            :disabled="saving"
+            :uploaded-label="(location.photo_media_id || location.photo) ? 'Фото загружено' : ''"
+            @select="uploadPhotoFile"
+            @error="errorMessage = $event"
+          />
         </div>
       </div>
 
@@ -124,6 +127,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { generateUuid } from '@/shared/api/client';
 import { LOCATION_PRESETS, getLocationBranch, resolveLocationPreset } from '@/shared/locationBranches';
+import PhotoUploadField from '@/shared/ui/PhotoUploadField.vue';
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },
@@ -293,8 +297,7 @@ async function saveLocation() {
   }
 }
 
-async function uploadPhoto(event) {
-  const file = event.target.files?.[0];
+async function uploadPhotoFile(file) {
   if (!file) return;
   saving.value = true;
   try {

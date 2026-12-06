@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, UploadFile
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
+from core.seller.operations import store_media_bytes
 from core.delivery.operations import (
     complete_delivery,
     create_delivery,
@@ -62,6 +63,29 @@ def public_list_deliveries(
     with request.app.state.db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "buyer")
         return list_buyer_deliveries(conn, session.user_id)
+
+
+@public_router.post(
+    "/photos",
+    status_code=201,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+async def public_upload_delivery_photo(
+    request: Request,
+    file: UploadFile,
+    session: SessionUser = Depends(get_current_session),
+) -> dict[str, str]:
+    raw = await file.read(10 * 1024 * 1024 + 1)
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "loader")
+        media = store_media_bytes(
+            conn,
+            owner_user_id=session.user_id,
+            raw_bytes=raw,
+            declared_content_type=file.content_type,
+            namespace="delivery",
+        )
+    return {"photo_url": f"/api/v1/deliveries/photos/{media['id']}"}
 
 
 @public_router.get("/loader/open", response_model=list[DeliveryOrderDTO])

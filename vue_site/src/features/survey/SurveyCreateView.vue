@@ -3,21 +3,20 @@
     <h1>Создать опрос</h1>
     <form class="survey-create__form" @submit.prevent="sendSurvey('active')">
       <CategoryPicker id="survey-category" :disabled="submitting" @select="category = $event" />
-      <label class="survey-create__field">
-        <span>Название товара</span>
+      <FormField label="Название товара" required>
         <input v-model.trim="productName" type="text" required maxlength="500" :disabled="submitting"
           placeholder="Например, iPhone 15">
-      </label>
-      <label class="survey-create__field">
-        <span>Фото товара <small>необязательно</small></span>
-        <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp"
-          :disabled="submitting" aria-describedby="survey-photo-hint" @change="pickPhoto">
-        <small id="survey-photo-hint">JPEG, PNG или WebP, до 10 МБ</small>
-      </label>
-      <div v-if="preview" class="survey-create__preview">
-        <img :src="preview" alt="Предпросмотр фото товара">
-        <button type="button" :disabled="submitting" @click="clearPhoto">Убрать фото</button>
-      </div>
+      </FormField>
+      <PhotoUploadField
+        ref="photoFieldRef"
+        label="Фото товара"
+        optional-hint="необязательно"
+        :disabled="submitting"
+        :preview-url="preview"
+        @select="pickPhotoFile"
+        @clear="clearPhoto"
+        @error="error = $event"
+      />
       <p v-if="error" class="survey-create__error" role="alert">{{ error }}</p>
       <div class="survey-create__actions">
         <button type="submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Отправить опрос' }}</button>
@@ -36,11 +35,13 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
 import CategoryPicker from '../catalog/CategoryPicker.vue'
+import FormField from '../../shared/ui/FormField.vue'
+import PhotoUploadField from '../../shared/ui/PhotoUploadField.vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
 
 const category = ref(null)
 const productName = ref('')
-const fileInput = ref(null)
+const photoFieldRef = ref(null)
 const photo = ref(null)
 const preview = ref('')
 const submitting = ref(false)
@@ -58,24 +59,16 @@ function clearPhoto() {
   releasePreview()
   photo.value = null
   uploadedPhotoUrl = ''
-  if (fileInput.value) fileInput.value.value = ''
+  photoFieldRef.value?.reset()
   error.value = ''
 }
 
-function pickPhoto(event) {
-  const file = event.target.files[0]
+function pickPhotoFile(file) {
   releasePreview()
   uploadedPhotoUrl = ''
-  photo.value = null
-  error.value = ''
-  if (!file) return
-  if (file.size > 10 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    event.target.value = ''
-    error.value = 'Выберите фото JPEG, PNG или WebP размером до 10 МБ.'
-    return
-  }
   photo.value = file
   preview.value = URL.createObjectURL(file)
+  error.value = ''
 }
 
 async function sendSurvey(status) {

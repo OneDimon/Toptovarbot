@@ -14,15 +14,23 @@
     </template>
     <template v-else>
       <p v-if="error" role="alert">{{ error }}</p>
-      <form v-if="draft && !review" @submit.prevent="prepare">
+      <form v-if="draft && !review" class="deliveries__form" @submit.prevent="prepare">
         <p class="required-legend">
           Поля со звёздочкой <span class="required-mark" aria-hidden="true">*</span> обязательны для заполнения.
         </p>
-        <label>Описание груза <span class="required-mark" aria-hidden="true">*</span> <textarea v-model.trim="draft.description" required maxlength="2000" /></label>
-        <label>Откуда забрать <span class="required-mark" aria-hidden="true">*</span> <input v-model.trim="draft.address_from" required maxlength="500"></label>
-        <label>Куда доставить <span class="required-mark" aria-hidden="true">*</span> <input v-model.trim="draft.address_to" required maxlength="500"></label>
-        <button type="submit">Проверить заявку</button>
-        <button type="button" @click="discard">Отменить черновик</button>
+        <FormField label="Описание груза" required>
+          <textarea v-model.trim="draft.description" required maxlength="2000" />
+        </FormField>
+        <FormField label="Откуда забрать" required>
+          <input v-model.trim="draft.address_from" required maxlength="500">
+        </FormField>
+        <FormField label="Куда доставить" required>
+          <input v-model.trim="draft.address_to" required maxlength="500">
+        </FormField>
+        <div class="deliveries__actions">
+          <button type="submit">Проверить заявку</button>
+          <button type="button" @click="discard">Отменить черновик</button>
+        </div>
       </form>
       <div v-else-if="review">
         <h2>Проверьте заявку</h2>
@@ -56,6 +64,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiClient, generateUuid } from '../../shared/api/client'
 import { sessionState } from '../../shared/session'
+import FormField from '../../shared/ui/FormField.vue'
 
 const route = useRoute()
 const endpoint = '/api/v1/deliveries'
