@@ -87,6 +87,68 @@
         <p v-if="actionError" class="tt-action-err">{{ actionError }}</p>
       </section>
 
+      <section v-if="wallet.stub_enabled" class="tt-card">
+        <h2>Вывод средств (заглушка)</h2>
+        <form v-if="!withdrawDraft" class="tt-topup-form" @submit.prevent="prepareWithdrawDraft">
+          <FormField label="Способ вывода" required>
+            <select v-model="withdrawType" required>
+              <option value="usdt_trc20">USDT TRC20</option>
+              <option value="usdt_erc20">USDT ERC20</option>
+              <option value="btc">Bitcoin</option>
+              <option value="bank_card">Банковская карта РФ</option>
+            </select>
+          </FormField>
+          <FormField label="Реквизиты / адрес" required :hint="withdrawAddressHint">
+            <input v-model="withdrawAddress" type="text" required />
+          </FormField>
+          <FormField label="Сумма вывода (коинов)" required hint="Минимум 10 коинов">
+            <input v-model.number="withdrawAmount" type="number" min="10" max="100000" step="1" required />
+          </FormField>
+          <button type="submit">Оформить заявку</button>
+        </form>
+
+        <div v-else class="tt-pending-box">
+          <p class="tt-pending-box__title">
+            Подтвердите заявку на вывод: <strong>{{ withdrawDraft.coins_amount }} коинов</strong>
+          </p>
+          <p class="tt-muted">Способ: {{ withdrawDraft.wallet_type }} · Адрес: {{ withdrawDraft.wallet_address }}</p>
+          <div class="tt-pending-box__actions">
+            <button
+              type="button"
+              class="tt-btn-success"
+              :disabled="withdrawing"
+              @click="submitWithdraw"
+            >
+              {{ withdrawing ? 'Отправляем...' : 'Подтвердить вывод' }}
+            </button>
+            <button type="button" :disabled="withdrawing" @click="withdrawDraft = null">
+              Отмена
+            </button>
+          </div>
+        </div>
+
+        <p v-if="withdrawMsg" class="tt-action-msg">{{ withdrawMsg }}</p>
+        <p v-if="withdrawErr" class="tt-action-err">{{ withdrawErr }}</p>
+
+        <div v-if="withdrawals.length" class="tt-wd-list-wrap">
+          <h3>Мои заявки на вывод</h3>
+          <ul class="tt-tx-list">
+            <li v-for="wd in withdrawals" :key="wd.id" class="tt-tx-item">
+              <div class="tt-tx-item__top">
+                <strong>#{{ wd.id }} · {{ wd.wallet_type }}</strong>
+                <span class="tt-badge" :class="`tt-badge--${wd.status}`">{{ formatStatus(wd.status) }}</span>
+              </div>
+              <div class="tt-tx-item__mid">
+                <span class="tt-tx-amount">{{ wd.coins_amount }} коинов</span>
+                <span class="tt-muted">({{ wd.rub_amount }} ₽)</span>
+              </div>
+              <p class="tt-tx-desc">{{ wd.wallet_address }}</p>
+              <p v-if="wd.admin_comment" class="tt-tx-desc">Комментарий: {{ wd.admin_comment }}</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
       <section v-else class="tt-card">
         <h2>Пополнение</h2>
         <p class="tt-muted">
@@ -139,7 +201,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { apiClient } from '../../shared/api/client'
+import { apiClient, generateUuid } from '../../shared/api/client'
 import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
@@ -157,6 +219,25 @@ const pendingPayment = ref(null)
 const actionMessage = ref('')
 const actionError = ref('')
 
+const withdrawType = ref('usdt_trc20')
+const withdrawAddress = ref('')
+const withdrawAmount = ref(10)
+const withdrawDraft = ref(null)
+const withdrawing = ref(false)
+const withdrawMsg = ref('')
+const withdrawErr = ref('')
+const withdrawals = ref([])
+
+const withdrawAddressHint = computed(() => {
+  const hints = {
+    usdt_trc20: 'Адрес должен начинаться с T (минимум 10 символов)',
+    usdt_erc20: 'Адрес должен начинаться с 0x (минимум 10 символов)',
+    btc: 'Bitcoin-адрес (минимум 14 символов)',
+    bank_card: '16 цифр номера карты'
+  }
+  return hints[withdrawType.value] || ''
+})
+
 const rubPreviewHint = computed(() => {
   const rate = Number(wallet.value?.coin_rate_rub || 0)
   const amt = Number(topupAmount.value || 0)
@@ -168,12 +249,7 @@ async function loadAll() {
   loading.value = true
   error.value = ''
   try {
-    const [{ data: w }, { data: tx }] = await Promise.all([
-      apiClient.get('/api/v1/wallet'),
-      apiClient.get('/api/v1/wallet/transactions?limit=50')
-    ])
-    wallet.value = w
-    transactions.value = tx?.items || []
+    await refreshWalletAndTx()
   } catch (err) {
     error.value = err.normalized?.message || 'Не удалось загрузить кошелёк.'
   } finally {
@@ -220,12 +296,46 @@ async function simulateStatus(paymentId, status) {
 }
 
 async function refreshWalletAndTx() {
-  const [{ data: w }, { data: tx }] = await Promise.all([
+  const [{ data: w }, { data: tx }, { data: wd }] = await Promise.all([
     apiClient.get('/api/v1/wallet'),
-    apiClient.get('/api/v1/wallet/transactions?limit=50')
+    apiClient.get('/api/v1/wallet/transactions?limit=50'),
+    apiClient.get('/api/v1/wallet/withdrawals').catch(() => ({ data: [] }))
   ])
   wallet.value = w
   transactions.value = tx?.items || []
+  withdrawals.value = Array.isArray(wd) ? wd : []
+}
+
+function prepareWithdrawDraft() {
+  withdrawErr.value = ''
+  withdrawMsg.value = ''
+  withdrawDraft.value = {
+    wallet_type: withdrawType.value,
+    wallet_address: withdrawAddress.value.trim(),
+    coins_amount: Number(withdrawAmount.value)
+  }
+}
+
+async function submitWithdraw() {
+  if (!withdrawDraft.value) return
+  withdrawErr.value = ''
+  withdrawMsg.value = ''
+  withdrawing.value = true
+  try {
+    const { data } = await apiClient.post(
+      '/api/v1/wallet/withdrawals',
+      withdrawDraft.value,
+      { headers: { 'Idempotency-Key': generateUuid() } }
+    )
+    withdrawDraft.value = null
+    withdrawAddress.value = ''
+    withdrawMsg.value = `Заявка #${data.id} создана на ${data.coins_amount} коинов. Остаток: ${data.coins_balance} коинов.`
+    await refreshWalletAndTx()
+  } catch (err) {
+    withdrawErr.value = err.normalized?.message || 'Не удалось создать заявку на вывод.'
+  } finally {
+    withdrawing.value = false
+  }
 }
 
 function formatType(type) {

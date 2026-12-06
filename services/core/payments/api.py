@@ -3,13 +3,19 @@ import os
 from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.errors import CoreError
 from core.payments.stub import StubPaymentService
+from core.payments.withdrawals import (
+    create_withdrawal_request,
+    list_admin_withdrawals,
+    list_user_withdrawals,
+    resolve_withdrawal_request,
+)
 
 internal_router = APIRouter(
     prefix="/internal/v1/payments",
@@ -62,6 +68,17 @@ class StubTopupCreateRequest(BaseModel):
 
 class StubSimulateRequest(BaseModel):
     status: Literal["completed", "failed", "cancelled", "refunded"]
+
+
+class WithdrawalCreateRequest(BaseModel):
+    coins_amount: Decimal = Field(gt=0, le=100000)
+    wallet_type: Literal["usdt_trc20", "usdt_erc20", "btc", "bank_card"]
+    wallet_address: str = Field(min_length=1, max_length=200)
+
+
+class WithdrawalResolveRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    comment: str | None = Field(default=None, max_length=500)
 
 
 @internal_router.post("/stub/event")
@@ -222,3 +239,57 @@ def public_simulate_stub_topup(
         "coins_balance": float(Decimal(res["coins_balance"])),
         "idempotent_replay": res["idempotent_replay"],
     }
+
+
+@public_router.post("/withdrawals", dependencies=[Depends(require_csrf_and_origin)])
+def public_create_withdrawal(
+    payload: WithdrawalCreateRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> dict:
+    with request.app.state.db_pool.connection() as conn:
+        return create_withdrawal_request(
+            conn,
+            user_id=session.user_id,
+            coins_amount=payload.coins_amount,
+            wallet_type=payload.wallet_type,
+            wallet_address=payload.wallet_address,
+            idempotency_key=idempotency_key,
+        )
+
+
+@public_router.get("/withdrawals")
+def public_list_my_withdrawals(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> list[dict]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_user_withdrawals(conn, session.user_id)
+
+
+@public_router.get("/withdrawals/admin")
+def public_list_admin_withdrawals(
+    request: Request,
+    status: str | None = Query(default=None),
+    session: SessionUser = Depends(get_current_session),
+) -> list[dict]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_admin_withdrawals(conn, session.user_id, status_filter=status)
+
+
+@public_router.post("/withdrawals/{request_id}/resolve", dependencies=[Depends(require_csrf_and_origin)])
+def public_resolve_withdrawal(
+    request_id: int,
+    payload: WithdrawalResolveRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> dict:
+    with request.app.state.db_pool.connection() as conn:
+        return resolve_withdrawal_request(
+            conn,
+            actor_user_id=session.user_id,
+            request_id=request_id,
+            decision=payload.decision,
+            comment=payload.comment,
+        )
