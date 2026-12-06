@@ -19,6 +19,7 @@ def _test_dsn() -> str:
 
 @pytest.fixture(scope="module", autouse=True)
 def ensure_schema() -> None:
+    os.environ.setdefault("BOT_TOKEN", "test-bot-token")
     apply_migrations(_test_dsn())
 
 
