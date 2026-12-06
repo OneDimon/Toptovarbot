@@ -116,7 +116,7 @@ def purchase_subscription(
         existing_idem = conn.execute(
             """
             SELECT request_hash, response_body
-            FROM core_idempotency_keys
+            FROM core_idempotency
             WHERE idempotency_key = %s
             """,
             (scoped_key,),
@@ -262,7 +262,7 @@ def purchase_subscription(
         )
         conn.execute(
             """
-            INSERT INTO core_idempotency_keys (idempotency_key, operation, request_hash, status_code, response_body)
+            INSERT INTO core_idempotency (idempotency_key, operation, request_hash, status_code, response_body)
             VALUES (%s, 'subscription.purchase', %s, 200, %s::jsonb)
             """,
             (scoped_key, request_hash, json.dumps(response.model_dump(mode="json"))),
