@@ -77,7 +77,7 @@
       <section v-if="summary" class="tt-card">
         <h2>Прямые рефералы</h2>
         <EmptyState
-          v-if="!summary.direct_referrals.length"
+          v-if="!(summary.direct_referrals && summary.direct_referrals.length)"
           title="Прямых рефералов пока нет"
           description="Поделитесь реферальной ссылкой, чтобы пригласить участников."
         />
@@ -145,13 +145,14 @@ async function loadData() {
     : '/api/v1/referral/tree'
 
   try {
-    const treeResp = await apiClient.get(treePath)
-    treeData.value = treeResp.tree || []
+    const { data: treeResp } = await apiClient.get(treePath)
+    treeData.value = treeResp?.tree || []
     treeMeta.value = {
-      total_nodes: treeResp.total_nodes || 0,
-      max_depth: treeResp.max_depth || 0
+      total_nodes: treeResp?.total_nodes || 0,
+      max_depth: treeResp?.max_depth || 0
     }
-    summary.value = await apiClient.get('/api/v1/referral/me')
+    const { data: meData } = await apiClient.get('/api/v1/referral/me')
+    summary.value = meData
   } catch (err) {
     error.value = err.normalized?.message || 'Не удалось загрузить реферальные данные.'
   } finally {
