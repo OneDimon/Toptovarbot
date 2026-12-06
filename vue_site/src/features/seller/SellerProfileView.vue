@@ -10,9 +10,12 @@
       <!-- Организация -->
       <div class="card">
         <h2>Организация</h2>
+        <p class="required-legend">
+          Поля со звёздочкой <span class="required-mark" aria-hidden="true">*</span> обязательны для заполнения.
+        </p>
         <form @submit.prevent="saveOrganization">
           <label>
-            Название организации
+            Название организации <span class="required-mark" aria-hidden="true">*</span>
             <input v-model.trim="organization" type="text" maxlength="100" required />
           </label>
           <button type="submit" :disabled="saving">Сохранить организацию</button>
@@ -23,13 +26,42 @@
       <div class="card">
         <h2>Локация</h2>
         <form @submit.prevent="saveLocation">
-          <label>Рынок <input v-model.trim="location.name_of_place" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Сектор <input v-model.trim="location.sector" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Здание <input v-model.trim="location.building" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Этаж <input v-model.trim="location.floar" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Ряд <input v-model.trim="location.line" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Место <input v-model.trim="location.place" type="text" maxlength="50" :disabled="saving" /></label>
-          <label>Адрес <input v-model.trim="location.address" type="text" maxlength="50" :disabled="saving" /></label>
+          <label>
+            Рынок или место <span class="required-mark" aria-hidden="true">*</span>
+            <select v-model="selectedPreset" :disabled="saving" required @change="onPresetChange">
+              <option v-for="item in LOCATION_PRESETS" :key="item.value" :value="item.value">
+                {{ item.label }}
+              </option>
+            </select>
+          </label>
+          <label v-if="selectedPreset === 'Свой вариант'">
+            Название места
+            <input v-model.trim="customPlaceName" type="text" maxlength="50" placeholder="Например: Склад" :disabled="saving" />
+          </label>
+          <label v-if="branch === 'sadovod'">
+            Сектор <span class="required-mark" aria-hidden="true">*</span>
+            <input v-model.trim="location.sector" type="text" maxlength="50" required :disabled="saving" />
+          </label>
+          <label v-if="branch === 'sadovod' || branch === 'building'">
+            Здание <span v-if="branch === 'building'" class="required-mark" aria-hidden="true">*</span>
+            <input v-model.trim="location.building" type="text" maxlength="50" :required="branch === 'building'" :disabled="saving" />
+          </label>
+          <label v-if="branch === 'sadovod' || branch === 'building'">
+            Этаж
+            <input v-model.trim="location.floar" type="text" maxlength="50" :disabled="saving" />
+          </label>
+          <label v-if="branch === 'sadovod' || branch === 'building'">
+            Ряд <span class="required-mark" aria-hidden="true">*</span>
+            <input v-model.trim="location.line" type="text" maxlength="50" :disabled="saving" />
+          </label>
+          <label v-if="branch === 'sadovod' || branch === 'building'">
+            Место (если не указан ряд)
+            <input v-model.trim="location.place" type="text" maxlength="50" :disabled="saving" />
+          </label>
+          <label v-if="branch === 'custom'">
+            Адрес <span class="required-mark" aria-hidden="true">*</span>
+            <input v-model.trim="location.address" type="text" maxlength="50" required :disabled="saving" />
+          </label>
           <button type="submit" :disabled="saving">Сохранить локацию</button>
         </form>
 
@@ -55,8 +87,8 @@
             v-model.trim="newContact.contacts"
             type="text"
             maxlength="50"
-            aria-label="Контакт продавца"
-            placeholder="@username, +79991234567 или https://vk.com/..."
+            aria-label="Контакт продавца (обязательно)"
+            placeholder="Контакт продавца * (@username, +79991234567 или https://vk.com/...)"
             required
           />
           <button type="submit" :disabled="saving">Добавить</button>
@@ -89,8 +121,9 @@
 
 <script setup>
 /* eslint-env vue/setup-compiler-macros */
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { generateUuid } from '@/shared/api/client';
+import { LOCATION_PRESETS, getLocationBranch, resolveLocationPreset } from '@/shared/locationBranches';
 
 const props = defineProps({
   embedded: { type: Boolean, default: false },
@@ -104,6 +137,24 @@ const errorMessage = ref('');
 const successMessage = ref('');
 
 const organization = ref('');
+const selectedPreset = ref('р-к Садовод');
+const customPlaceName = ref('');
+const branch = computed(() => getLocationBranch(selectedPreset.value));
+
+function onPresetChange() {
+  if (branch.value === 'sadovod') {
+    location.address = '';
+  } else if (branch.value === 'building') {
+    location.sector = '';
+    location.address = '';
+  } else {
+    location.sector = '';
+    location.building = '';
+    location.floar = '';
+    location.line = '';
+    location.place = '';
+  }
+}
 const location = reactive({
   name_of_place: '',
   sector: '',
@@ -210,20 +261,28 @@ async function saveOrganization() {
 async function saveLocation() {
   if (saving.value) return;
   saving.value = true;
+  const isMarket = branch.value === 'sadovod' || branch.value === 'building';
+  const nameOfPlace =
+    selectedPreset.value === 'Свой вариант'
+      ? (customPlaceName.value || 'Свой вариант')
+      : selectedPreset.value;
   try {
     const updated = await apiRequest('/api/v1/seller/location', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name_of_place: location.name_of_place,
-        sector: location.sector,
-        building: location.building,
-        floar: location.floar,
-        line: location.line,
-        place: location.place,
-        address: location.address,
+        name_of_place: nameOfPlace,
+        sector: branch.value === 'sadovod' ? location.sector : null,
+        building: isMarket ? (location.building || null) : null,
+        floar: isMarket ? (location.floar || null) : null,
+        line: isMarket ? (location.line || null) : null,
+        place: isMarket ? (location.place || null) : null,
+        address: branch.value === 'custom' ? location.address : null,
       }),
     });
+    const preset = resolveLocationPreset(updated?.name_of_place);
+    selectedPreset.value = preset;
+    customPlaceName.value = preset === 'Свой вариант' && updated?.name_of_place !== 'Свой вариант' ? (updated?.name_of_place || '') : '';
     showLocation(updated);
     successMessage.value = 'Локация сохранена';
     emit('saved');

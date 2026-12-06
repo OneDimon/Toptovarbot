@@ -89,16 +89,34 @@ def test_role_settings_are_independent_and_rechecked(role_client):
     assert client.put(loader_url, json={"name_of_place": "Склад"}).status_code == 403
     partial = client.put(loader_url, json={"name_of_place": "Склад"}, headers=headers)
     assert partial.status_code == 200 and partial.json()["buyer"]["ready"]
-    assert partial.json()["loader"]["missing"] == ["address", "floar", "lines"]
+    assert partial.json()["loader"]["missing"] == ["address"]
     before_invalid = partial.json()["loader"]
     bad_lines = client.put(loader_url, json={"lines": ["4 x"]}, headers=headers)
     assert bad_lines.status_code == 422
     assert client.get("/api/v1/me/roles").json()["loader"] == before_invalid
 
-    location = {"name_of_place": "Склад", "address": "ул. Речная, 1", "floar": "0", "lines": ["1", "4", "04", "8"]}
-    response = client.put(loader_url, json=location, headers=headers)
+    # Ветка «Свой вариант» (Склад): достаточно address
+    response = client.put(loader_url, json={"name_of_place": "Склад", "address": "ул. Речная, 1"}, headers=headers)
     assert response.status_code == 200 and response.json()["loader"]["ready"]
-    assert response.json()["loader"]["location"]["lines"] == ["1", "4", "8"]
+
+    # Ветка «р-к Садовод»: требует sector, floar, lines (без address)
+    sadovod_partial = client.put(loader_url, json={"name_of_place": "р-к Садовод", "address": ""}, headers=headers)
+    assert sadovod_partial.status_code == 200
+    assert not sadovod_partial.json()["loader"]["ready"]
+    assert sadovod_partial.json()["loader"]["missing"] == ["sector", "floar", "lines"]
+
+    sadovod_ok = client.put(
+        loader_url,
+        json={"name_of_place": "р-к Садовод", "sector": "А", "floar": "0", "lines": ["1", "4", "04", "8"]},
+        headers=headers,
+    )
+    assert sadovod_ok.status_code == 200 and sadovod_ok.json()["loader"]["ready"]
+    assert sadovod_ok.json()["loader"]["location"]["lines"] == ["1", "4", "8"]
+
+    # Ветка «ТЯК Москва»: требует building, floar, lines
+    tyak_partial = client.put(loader_url, json={"name_of_place": "ТЯК Москва", "sector": ""}, headers=headers)
+    assert tyak_partial.status_code == 200
+    assert tyak_partial.json()["loader"]["missing"] == ["building"]
 
     seller_url = "/api/v1/seller"
     location = {"name_of_place": "р-к Садовод", "address": "Садовод"}

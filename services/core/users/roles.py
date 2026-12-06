@@ -99,6 +99,32 @@ def _seller_settings(conn: Connection, profile: UserProfileResponse) -> SellerRo
     )
 
 
+def _loader_location_missing(location: LoaderLocation | None) -> list[str]:
+    if location is None:
+        return ["name_of_place", "address"]
+
+    missing: list[str] = []
+    name = " ".join((location.name_of_place or "").casefold().split())
+    if not _filled(name):
+        missing.append("name_of_place")
+
+    market_field = _MARKET_COORDINATES.get(name)
+    if market_field is None:
+        if not _filled(location.address):
+            missing.append("address")
+        return missing
+
+    if not _filled(getattr(location, market_field)):
+        missing.append(market_field)
+    if not _filled(location.floar):
+        missing.append("floar")
+    if not location.lines or not all(
+        line.strip().isascii() and line.strip().isdigit() for line in location.lines
+    ):
+        missing.append("lines")
+    return missing
+
+
 def _loader_settings(conn: Connection, profile: UserProfileResponse) -> LoaderRoleSettings:
     with conn.cursor() as cur:
         cur.execute(
@@ -115,13 +141,7 @@ def _loader_settings(conn: Connection, profile: UserProfileResponse) -> LoaderRo
         row = cur.fetchone()
 
     location = LoaderLocation(**row) if row else None
-    missing = _account_missing(profile)
-    required = ("name_of_place", "address", "floar")
-    missing.extend(field for field in required if not location or not _filled(getattr(location, field)))
-    if not location or not location.lines or not all(
-        line.strip().isascii() and line.strip().isdigit() for line in location.lines
-    ):
-        missing.append("lines")
+    missing = [*_account_missing(profile), *_loader_location_missing(location)]
     return LoaderRoleSettings(ready=not missing, missing=missing, location=location)
 
 

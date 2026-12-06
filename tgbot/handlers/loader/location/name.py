@@ -65,7 +65,7 @@ class Name(StepsBase):
             case "Свой вариант" :
                 from . import Address
                 await Address().start_of_step(call, state)
-            case "Поставщие из китая":
+            case "Поставщики из Китая":
                 from . import Address
                 await Address().start_of_step(call, state)
         

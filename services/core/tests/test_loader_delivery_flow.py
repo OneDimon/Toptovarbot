@@ -52,10 +52,11 @@ def _seed_user(dsn: str, user_id: int, *, loader_ready: bool = False, subscripti
                 cur.execute(
                     """
                     WITH ins AS (
-                        INSERT INTO location_loader (user_id, name_of_place, floar, address)
-                        VALUES (%s, 'Садовод', '4', 'Корпус А')
+                        INSERT INTO location_loader (user_id, name_of_place, sector, floar, address)
+                        VALUES (%s, 'Садовод', 'А', '4', 'Корпус А')
                         ON CONFLICT (user_id) DO UPDATE SET
                             name_of_place = EXCLUDED.name_of_place,
+                            sector = EXCLUDED.sector,
                             floar = EXCLUDED.floar,
                             address = EXCLUDED.address
                         RETURNING id

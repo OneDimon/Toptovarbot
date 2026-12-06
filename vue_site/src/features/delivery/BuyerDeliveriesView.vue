@@ -15,9 +15,12 @@
     <template v-else>
       <p v-if="error" role="alert">{{ error }}</p>
       <form v-if="draft && !review" @submit.prevent="prepare">
-        <label>Описание груза <textarea v-model.trim="draft.description" required maxlength="2000" /></label>
-        <label>Откуда забрать <input v-model.trim="draft.address_from" required maxlength="500"></label>
-        <label>Куда доставить <input v-model.trim="draft.address_to" required maxlength="500"></label>
+        <p class="required-legend">
+          Поля со звёздочкой <span class="required-mark" aria-hidden="true">*</span> обязательны для заполнения.
+        </p>
+        <label>Описание груза <span class="required-mark" aria-hidden="true">*</span> <textarea v-model.trim="draft.description" required maxlength="2000" /></label>
+        <label>Откуда забрать <span class="required-mark" aria-hidden="true">*</span> <input v-model.trim="draft.address_from" required maxlength="500"></label>
+        <label>Куда доставить <span class="required-mark" aria-hidden="true">*</span> <input v-model.trim="draft.address_to" required maxlength="500"></label>
         <button type="submit">Проверить заявку</button>
         <button type="button" @click="discard">Отменить черновик</button>
       </form>

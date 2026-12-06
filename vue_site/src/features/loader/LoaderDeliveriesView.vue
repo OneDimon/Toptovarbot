@@ -62,7 +62,7 @@
             @submit.prevent="completeOrder(order.id)"
           >
             <label>
-              Фото подтверждения (URL или ID файла)
+              Фото подтверждения (URL или ID файла) <span class="required-mark" aria-hidden="true">*</span>
               <input v-model.trim="getForm(order.id).photo_done" required maxlength="2000">
             </label>
             <label>

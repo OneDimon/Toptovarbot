@@ -1,16 +1,62 @@
 <template>
   <form class="loader-form" @submit.prevent="save">
+    <p class="required-legend">
+      Поля со звёздочкой <span class="required-mark" aria-hidden="true">*</span> обязательны для заполнения.
+    </p>
     <div class="loader-form__fields">
-      <label v-for="field in fields" :key="field.id" class="loader-form__field">
-        {{ field.label }}
-        <input v-model.trim="draft[field.id]" type="text" maxlength="50" :disabled="saving" />
+      <label class="loader-form__field">
+        <span>Рынок или место работы <span class="required-mark" aria-hidden="true">*</span></span>
+        <select v-model="selectedPreset" :disabled="saving" required @change="onPresetChange">
+          <option v-for="item in LOCATION_PRESETS" :key="item.value" :value="item.value">
+            {{ item.label }}
+          </option>
+        </select>
       </label>
-      <div class="loader-form__field">
-        <label for="loader-lines">Рабочие ряды</label>
-        <input id="loader-lines" v-model="linesInput" type="text" aria-describedby="loader-lines-help" :disabled="saving" />
+
+      <label v-if="selectedPreset === 'Свой вариант'" class="loader-form__field">
+        <span>Название места</span>
+        <input v-model.trim="customPlaceName" type="text" maxlength="50" placeholder="Например: Склад" :disabled="saving" />
+      </label>
+
+      <label v-if="branch === 'sadovod'" class="loader-form__field">
+        <span>Сектор <span class="required-mark" aria-hidden="true">*</span></span>
+        <input v-model.trim="draft.sector" type="text" maxlength="50" required :disabled="saving" />
+      </label>
+
+      <label v-if="branch === 'sadovod' || branch === 'building'" class="loader-form__field">
+        <span>
+          Здание
+          <span v-if="branch === 'building'" class="required-mark" aria-hidden="true">*</span>
+        </span>
+        <input v-model.trim="draft.building" type="text" maxlength="50" :required="branch === 'building'" :disabled="saving" />
+      </label>
+
+      <label v-if="branch === 'sadovod' || branch === 'building'" class="loader-form__field">
+        <span>Этаж <span class="required-mark" aria-hidden="true">*</span></span>
+        <input v-model.trim="draft.floar" type="text" maxlength="50" required :disabled="saving" />
+      </label>
+
+      <div v-if="branch === 'sadovod' || branch === 'building'" class="loader-form__field">
+        <label for="loader-lines">
+          Рабочие ряды <span class="required-mark" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="loader-lines"
+          v-model="linesInput"
+          type="text"
+          aria-describedby="loader-lines-help"
+          required
+          :disabled="saving"
+        />
         <small id="loader-lines-help">Введите номера через запятую, например 1, 4, 8.</small>
       </div>
+
+      <label v-if="branch === 'custom'" class="loader-form__field">
+        <span>Адрес <span class="required-mark" aria-hidden="true">*</span></span>
+        <input v-model.trim="draft.address" type="text" maxlength="50" required :disabled="saving" />
+      </label>
     </div>
+
     <button type="submit" :disabled="saving">
       {{ saving ? 'Сохраняем…' : 'Сохранить локацию грузчика' }}
     </button>
@@ -21,7 +67,8 @@
 
 <script setup>
 /* eslint-env vue/setup-compiler-macros */
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
+import { LOCATION_PRESETS, getLocationBranch, resolveLocationPreset } from '../../shared/locationBranches'
 import { saveLoaderSettings } from '../../shared/roleSettings'
 
 const props = defineProps({
@@ -29,36 +76,78 @@ const props = defineProps({
 })
 const emit = defineEmits(['saved'])
 
-const fields = [
-  { id: 'name_of_place', label: 'Рынок или место работы' },
-  { id: 'address', label: 'Адрес' },
-  { id: 'sector', label: 'Сектор' },
-  { id: 'building', label: 'Здание' },
-  { id: 'floar', label: 'Этаж' }
-]
-const draft = reactive({})
+const selectedPreset = ref('р-к Садовод')
+const customPlaceName = ref('')
+const branch = computed(() => getLocationBranch(selectedPreset.value))
+
+const draft = reactive({
+  sector: '',
+  building: '',
+  floar: '',
+  address: ''
+})
 const linesInput = ref('')
 const saving = ref(false)
 const saveError = ref('')
 const saved = ref(false)
 
 function showLocation(location) {
-  for (const { id } of fields) draft[id] = location?.[id] || ''
+  const rawName = location?.name_of_place || ''
+  const preset = resolveLocationPreset(rawName)
+  selectedPreset.value = preset
+  customPlaceName.value = preset === 'Свой вариант' && rawName !== 'Свой вариант' ? rawName : ''
+  draft.sector = location?.sector || ''
+  draft.building = location?.building || ''
+  draft.floar = location?.floar || ''
+  draft.address = location?.address || ''
   linesInput.value = location?.lines?.join(', ') || ''
+}
+
+function onPresetChange() {
+  if (branch.value === 'sadovod') {
+    draft.address = ''
+  } else if (branch.value === 'building') {
+    draft.sector = ''
+    draft.address = ''
+  } else {
+    draft.sector = ''
+    draft.building = ''
+    draft.floar = ''
+    linesInput.value = ''
+  }
 }
 
 async function save() {
   if (saving.value) return
   saveError.value = ''
   saved.value = false
-  const lines = [...new Set(linesInput.value.split(',').map(line => line.trim()).filter(Boolean))]
-  if (lines.some(line => !/^\d+$/.test(line))) {
+
+  const isMarket = branch.value === 'sadovod' || branch.value === 'building'
+  const lines = isMarket
+    ? [...new Set(linesInput.value.split(',').map(line => line.trim()).filter(Boolean))]
+    : []
+  if (isMarket && (!lines.length || lines.some(line => !/^\d+$/.test(line)))) {
     saveError.value = 'Рабочие ряды указываются целыми неотрицательными числами.'
     return
   }
+
+  const nameOfPlace =
+    selectedPreset.value === 'Свой вариант'
+      ? (customPlaceName.value || 'Свой вариант')
+      : selectedPreset.value
+
+  const payload = {
+    name_of_place: nameOfPlace,
+    sector: branch.value === 'sadovod' ? draft.sector : null,
+    building: isMarket ? (draft.building || null) : null,
+    floar: isMarket ? draft.floar : null,
+    address: branch.value === 'custom' ? draft.address : null,
+    lines
+  }
+
   saving.value = true
   try {
-    const updated = await saveLoaderSettings({ ...draft, lines })
+    const updated = await saveLoaderSettings(payload)
     showLocation(updated.loader.location)
     saved.value = true
     emit('saved')
@@ -73,6 +162,17 @@ showLocation(props.initialLocation)
 </script>
 
 <style scoped>
+.required-legend {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.required-mark {
+  color: #dc2626;
+  font-weight: 700;
+}
+
 .loader-form__fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
@@ -87,7 +187,7 @@ showLocation(props.initialLocation)
   font-weight: 600;
 }
 
-input {
+input, select {
   width: 100%;
   min-width: 0;
   border: 1px solid #cbd5e1;
@@ -96,6 +196,7 @@ input {
   color: inherit;
   font: inherit;
   font-weight: 400;
+  background: #fff;
 }
 
 small {
