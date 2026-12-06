@@ -9,4 +9,6 @@ ALTER TABLE core_outbox
 
 ALTER TABLE product
     ALTER COLUMN description DROP NOT NULL,
-    ALTER COLUMN category DROP NOT NULL;
+    ALTER COLUMN category DROP NOT NULL,
+    ALTER COLUMN category_two DROP NOT NULL,
+    ALTER COLUMN price DROP NOT NULL;
