@@ -14,3 +14,6 @@ ALTER TABLE product
     ALTER COLUMN price DROP NOT NULL,
     ALTER COLUMN photo DROP NOT NULL,
     ALTER COLUMN date_publication DROP NOT NULL;
+
+ALTER TABLE categories_search
+    DROP CONSTRAINT IF EXISTS categories_search_category_fkey;

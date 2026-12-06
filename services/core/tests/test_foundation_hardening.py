@@ -57,9 +57,9 @@ def _seed_user(
                 cur.execute(
                     """
                     WITH ins AS (
-                        INSERT INTO location_loader (user_id, name_market, adress, floor)
-                        VALUES (%s, 'Садовод', 'Корпус А', '1')
-                        ON CONFLICT (user_id) DO UPDATE SET name_market = EXCLUDED.name_market
+                        INSERT INTO location_loader (user_id)
+                        VALUES (%s)
+                        ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
                         RETURNING id
                     )
                     INSERT INTO location_loader_lines (location_loader_id, line)
