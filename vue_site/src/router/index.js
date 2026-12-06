@@ -18,6 +18,7 @@ import AboutView from '../views/AboutView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 
 import ReferralUser from '../views/ReferralUser.vue'
+import WalletView from '../features/wallet/WalletView.vue'
 import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
 
 import catalogRoutes from '../features/catalog/routes'
@@ -69,6 +70,12 @@ const routes = [
     path: '/referral',
     name: 'referralUser',
     component: ReferralUser,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/wallet',
+    name: 'Wallet',
+    component: WalletView,
     meta: { requiresAuth: true }
   },
   {

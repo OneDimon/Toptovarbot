@@ -4,6 +4,9 @@
       <h1 id="cabinet-title">Кабинет</h1>
       <p v-if="userName">{{ userName }}</p>
       <div class="tt-intro__actions">
+        <router-link to="/wallet" class="tt-button">
+          Кошелёк
+        </router-link>
         <router-link to="/referral" class="tt-button">
           Реферальный кабинет
         </router-link>

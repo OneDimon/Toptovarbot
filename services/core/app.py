@@ -20,6 +20,7 @@ from core.publication.api import public_router as publication_public_router
 from core.survey.api import internal_router as survey_internal_router
 from core.survey.api import public_router as survey_public_router
 from core.payments.api import internal_router as payments_internal_router
+from core.payments.api import public_router as wallet_public_router
 from core.reviews.api import internal_router as reviews_internal_router
 from core.reviews.api import public_router as reviews_public_router
 from core.moderation.api import internal_router as moderation_internal_router
@@ -67,6 +68,7 @@ def create_app(db_pool: DatabasePool | None = None) -> FastAPI:
     app.include_router(survey_public_router)
     app.include_router(survey_internal_router)
     app.include_router(payments_internal_router)
+    app.include_router(wallet_public_router)
     app.include_router(reviews_public_router)
     app.include_router(reviews_internal_router)
     app.include_router(moderation_public_router)
