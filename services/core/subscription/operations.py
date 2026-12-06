@@ -234,7 +234,7 @@ def purchase_subscription(
                 )
                 conn.execute(
                     """
-                    INSERT INTO core_outbox_events (event_type, aggregate_type, aggregate_id, payload)
+                    INSERT INTO outbox_events (event_type, aggregate_type, aggregate_id, payload)
                     VALUES ('subscription.purchased', 'subscription', %s, %s::jsonb)
                     """,
                     (

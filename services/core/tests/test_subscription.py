@@ -123,7 +123,7 @@ def test_buy_day_and_month_subscription_and_sponsor_outbox() -> None:
         outbox = conn.execute(
             """
             SELECT event_type, payload
-            FROM core_outbox_events
+            FROM outbox_events
             WHERE event_type = 'subscription.purchased'
               AND aggregate_id = %s
             """,
