@@ -59,7 +59,7 @@ class ReferralRepository:
                     COALESCE(r.group_points, 0) AS group_points,
                     COALESCE(r.sop, 0) AS sop,
                     COALESCE(rc.avg_rating, 0) AS rating_avg,
-                    COALESCE(rc.total_count, 0) AS rating_count
+                    COALESCE(rc.reviews_count, 0) AS rating_count
                 FROM referral r
                 LEFT JOIN users u ON u.user_id = r.user_id
                 LEFT JOIN user_rating_cache rc ON rc.user_id = r.user_id
