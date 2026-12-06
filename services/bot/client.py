@@ -182,3 +182,30 @@ class CoreClient:
             )
             response.raise_for_status()
             return response.json()
+
+    async def grant_admin_rights(self, actor_id: int, target_user_id: int) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/admin/rights/grant",
+                headers=self._headers(actor_id),
+                json={"target_user_id": target_user_id},
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def decide_location_check(
+        self,
+        actor_id: int,
+        check_id: int,
+        approved: bool,
+        comment_admin: str | None,
+        key: str,
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/admin/location-checks/{check_id}/decision",
+                headers={**self._headers(actor_id), "Idempotency-Key": key},
+                json={"approved": approved, "comment_admin": comment_admin},
+            )
+            response.raise_for_status()
+            return response.json()

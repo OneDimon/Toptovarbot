@@ -3,6 +3,9 @@
     <header class="tt-intro">
       <h1 id="cabinet-title">Кабинет</h1>
       <p v-if="userName">{{ userName }}</p>
+      <router-link v-if="sessionState.user?.rights === 'admin'" to="/admin" class="tt-button">
+        Панель администратора
+      </router-link>
     </header>
 
     <LoadingState v-if="loading" message="Загружаем настройки ролей" />
@@ -65,7 +68,8 @@ const actions = {
     { to: '/seller/requests', label: 'Входящие запросы' }
   ],
   loader: [
-    { to: '/loader/deliveries', label: 'Очередь и заказы' }
+    { to: '/loader/deliveries', label: 'Очередь и заказы' },
+    { to: '/loader/confirm-location', label: 'Проверить точку продавца' }
   ]
 }
 

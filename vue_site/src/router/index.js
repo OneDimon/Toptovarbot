@@ -6,6 +6,8 @@ import { getRoleSettings } from '../shared/roleSettings'
 import BuyerDeliveriesView from '../features/delivery/BuyerDeliveriesView.vue'
 import LoaderDeliveriesView from '../features/loader/LoaderDeliveriesView.vue'
 import PublicProfileView from '../features/reviews/PublicProfileView.vue'
+import LoaderConfirmLocationView from '../features/moderation/LoaderConfirmLocationView.vue'
+import AdminPanelView from '../features/admin/AdminPanelView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import OnboardingView from '../views/OnboardingView.vue'
@@ -82,6 +84,18 @@ const routes = [
     path: '/users/:userId',
     name: 'PublicProfile',
     component: PublicProfileView,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/loader/confirm-location',
+    name: 'LoaderConfirmLocation',
+    component: LoaderConfirmLocationView,
+    meta: { requiresAuth: true, requiredRole: 'loader' }
+  },
+  {
+    path: '/admin',
+    name: 'AdminPanel',
+    component: AdminPanelView,
     meta: { requiresAuth: true }
   },
   ...catalogRoutes,
