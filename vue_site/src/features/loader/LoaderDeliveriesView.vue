@@ -79,6 +79,11 @@
               Завершить отгрузку
             </button>
           </form>
+
+          <template v-else-if="order.status === 'done'">
+            <router-link :to="`/users/${order.buyer_id}`">Профиль покупателя</router-link>
+            <LeaveReviewForm interaction-type="loader_rates_buyer" :interaction-ref="order.id" />
+          </template>
         </li>
       </ul>
     </template>
@@ -93,6 +98,7 @@ import ErrorState from '../../shared/ui/ErrorState.vue'
 import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
 import PhotoUploadField from '../../shared/ui/PhotoUploadField.vue'
+import LeaveReviewForm from '../reviews/LeaveReviewForm.vue'
 
 const statuses = {
   new: 'Ожидает грузчика',

@@ -5,6 +5,7 @@ import { getRoleSettings } from '../shared/roleSettings'
 
 import BuyerDeliveriesView from '../features/delivery/BuyerDeliveriesView.vue'
 import LoaderDeliveriesView from '../features/loader/LoaderDeliveriesView.vue'
+import PublicProfileView from '../features/reviews/PublicProfileView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import OnboardingView from '../views/OnboardingView.vue'
@@ -76,6 +77,12 @@ const routes = [
     name: 'LoaderDeliveries',
     component: LoaderDeliveriesView,
     meta: { requiresAuth: true, requiredRole: 'loader' }
+  },
+  {
+    path: '/users/:userId',
+    name: 'PublicProfile',
+    component: PublicProfileView,
+    meta: { requiresAuth: true }
   },
   ...catalogRoutes,
   ...publicationRoutes,

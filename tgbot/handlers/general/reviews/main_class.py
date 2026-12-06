@@ -163,16 +163,19 @@ async def confirm_review(call: types.CallbackQuery, state: FSMContext, bot: Bot)
         await call.answer()
         return
 
-    review_id = await ReviewsDatabase.add_review(
+    from services.bot.client import CoreClient
+
+    core_client = CoreClient()
+    key = f"bot:review:{author_id}:{interaction_type}:{interaction_ref}"
+    res = await core_client.create_review(
         author_id=author_id,
-        target_id=target_id,
-        rating=rating,
-        text=review_text,
         interaction_type=interaction_type,
         interaction_ref=interaction_ref,
-        target_role=target_role,
-        is_verified=True,
+        rating=rating,
+        review_text=review_text,
+        key=key,
     )
+    review_id = res["review"]["id"]
 
     if review_id:
         await call.message.edit_text(

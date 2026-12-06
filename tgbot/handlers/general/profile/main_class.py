@@ -50,12 +50,19 @@ async def build_profile_text(user_id: int) -> str:
 
     # По ролям
     role_lines = ""
-    if rating_cache:
-        if rating_cache[5]:   # as_seller_avg
+    if isinstance(rating_cache, dict):
+        if rating_cache.get("as_seller_avg"):
+            role_lines += f"\n   🛍 Продавец: {'⭐' * round(float(rating_cache['as_seller_avg']))}"
+        if rating_cache.get("as_buyer_avg"):
+            role_lines += f"\n   🛒 Покупатель: {'⭐' * round(float(rating_cache['as_buyer_avg']))}"
+        if rating_cache.get("as_loader_avg"):
+            role_lines += f"\n   🚛 Грузчик: {'⭐' * round(float(rating_cache['as_loader_avg']))}"
+    elif rating_cache:
+        if rating_cache[5]:
             role_lines += f"\n   🛍 Продавец: {'⭐' * round(float(rating_cache[5]))}"
-        if rating_cache[6]:   # as_buyer_avg
+        if rating_cache[6]:
             role_lines += f"\n   🛒 Покупатель: {'⭐' * round(float(rating_cache[6]))}"
-        if rating_cache[7]:   # as_loader_avg
+        if rating_cache[7]:
             role_lines += f"\n   🚛 Грузчик: {'⭐' * round(float(rating_cache[7]))}"
 
     text = (

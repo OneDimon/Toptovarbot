@@ -53,6 +53,10 @@
           <RouterLink :to="{ name: 'BuyerDeliveries', params: { orderId: order.id } }">№{{ order.id }}</RouterLink> · {{ statuses[order.status] || order.status }}
           <p>{{ order.description }}</p>
           <p>{{ order.address_from }} → {{ order.address_to }}</p>
+          <template v-if="order.status === 'done' && order.loader_id">
+            <RouterLink :to="`/users/${order.loader_id}`">Профиль грузчика</RouterLink>
+            <LeaveReviewForm interaction-type="delivery_done" :interaction-ref="order.id" />
+          </template>
         </li>
       </ul>
     </template>
@@ -65,6 +69,7 @@ import { useRoute } from 'vue-router'
 import { apiClient, generateUuid } from '../../shared/api/client'
 import { sessionState } from '../../shared/session'
 import FormField from '../../shared/ui/FormField.vue'
+import LeaveReviewForm from '../reviews/LeaveReviewForm.vue'
 
 const route = useRoute()
 const endpoint = '/api/v1/deliveries'

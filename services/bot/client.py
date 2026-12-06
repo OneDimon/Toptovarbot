@@ -133,3 +133,52 @@ class CoreClient:
             )
             response.raise_for_status()
             return response.json()
+
+    async def create_review(
+        self,
+        author_id: int,
+        interaction_type: str,
+        interaction_ref: int,
+        rating: int,
+        review_text: str | None,
+        key: str,
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/reviews",
+                headers={**self._headers(author_id), "Idempotency-Key": key},
+                json={
+                    "interaction_type": interaction_type,
+                    "interaction_ref": interaction_ref,
+                    "rating": rating,
+                    "review_text": review_text,
+                },
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def get_public_profile(self, acting_user_id: int, target_user_id: int) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(
+                f"{self.base_url}/internal/v1/users/{target_user_id}/profile",
+                headers=self._headers(acting_user_id),
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def list_user_reviews(
+        self,
+        acting_user_id: int,
+        target_user_id: int,
+        role: str = "all",
+        page: int = 1,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(
+                f"{self.base_url}/internal/v1/users/{target_user_id}/reviews",
+                params={"role": role, "page": page, "limit": limit},
+                headers=self._headers(acting_user_id),
+            )
+            response.raise_for_status()
+            return response.json()

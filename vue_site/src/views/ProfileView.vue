@@ -4,6 +4,9 @@
       <div>
         <h1>Профиль</h1>
         <p>{{ displayName }}<span v-if="user?.tfone"> · {{ user.tfone }}</span></p>
+        <router-link v-if="user?.user_id" :to="`/users/${user.user_id}`">
+          Мой публичный профиль и отзывы
+        </router-link>
       </div>
       <button type="button" class="tt-btn tt-btn--logout" :disabled="loggingOut" @click="handleLogout">
         {{ loggingOut ? 'Выходим…' : 'Выйти' }}
