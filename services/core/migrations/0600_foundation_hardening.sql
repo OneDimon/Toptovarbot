@@ -8,4 +8,5 @@ ALTER TABLE core_outbox
     ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 5;
 
 ALTER TABLE product
-    ALTER COLUMN description DROP NOT NULL;
+    ALTER COLUMN description DROP NOT NULL,
+    ALTER COLUMN category DROP NOT NULL;
