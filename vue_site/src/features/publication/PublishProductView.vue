@@ -1,49 +1,43 @@
 <template>
   <section class="publish-product">
     <h1>Публикация товара</h1>
+    <p class="required-legend">
+      Поля со звёздочкой <span class="required-mark" aria-hidden="true">*</span> обязательны для заполнения.
+    </p>
 
     <form class="publish-form" @submit.prevent="submitForm">
-      <label class="field">
-        <span>Название товара</span>
-        <input v-model.trim="form.name" type="text" maxlength="100" required />
-      </label>
+      <FormField label="Название товара" required>
+        <input v-model.trim="form.name" type="text" maxlength="100" required :disabled="submitting" />
+      </FormField>
 
-      <label class="field">
-        <span>Описание</span>
-        <textarea v-model.trim="form.description" maxlength="1000" rows="4" required />
-      </label>
+      <FormField label="Описание" required>
+        <textarea v-model.trim="form.description" maxlength="1000" rows="4" required :disabled="submitting" />
+      </FormField>
 
-      <div class="categories">
-        <label class="field">
-          <span>Категория</span>
-          <input v-model.trim="form.category" type="text" maxlength="100" required />
-        </label>
-        <label class="field">
-          <span>Подкатегория 2</span>
-          <input v-model.trim="form.category_two" type="text" maxlength="100" />
-        </label>
-        <label class="field">
-          <span>Подкатегория 3</span>
-          <input v-model.trim="form.category_three" type="text" maxlength="100" />
-        </label>
-      </div>
+      <CategoryPicker id="publish-category" :disabled="submitting" @select="selectedCategory = $event" />
 
-      <label class="field">
-        <span>Цена (в рублях, целое число)</span>
-        <input v-model="form.price" type="number" min="0" step="1" required />
-      </label>
+      <FormField label="Цена (в рублях, целое число)" required>
+        <input v-model="form.price" type="number" min="0" step="1" required :disabled="submitting" />
+      </FormField>
 
-      <label class="field">
-        <span>Фото (URL или идентификатор)</span>
-        <input v-model.trim="form.photo" type="text" maxlength="1000" required />
-      </label>
+      <PhotoUploadField
+        ref="photoFieldRef"
+        label="Фото товара"
+        required
+        :disabled="submitting"
+        :preview-url="previewUrl"
+        :error="photoError"
+        @select="pickPhoto"
+        @clear="clearPhoto"
+        @error="photoError = $event"
+      />
 
       <button type="submit" :disabled="submitting">
         {{ submitting ? "Публикуем..." : "Опубликовать товар" }}
       </button>
     </form>
 
-    <p v-if="errorMessage" class="status-error">{{ errorMessage }}</p>
+    <p v-if="errorMessage" class="status-error" role="alert">{{ errorMessage }}</p>
 
     <div v-if="publishedProduct" class="status-card">
       <h2>Статус публикации: {{ statusLabel(publishedProduct.publication_status) }}</h2>
@@ -56,8 +50,11 @@
 </template>
 
 <script setup>
-import { reactive, ref } from "vue";
-import { apiClient, normalizeApiError } from "../../shared/api/client";
+import { onBeforeUnmount, reactive, ref } from "vue";
+import CategoryPicker from "../catalog/CategoryPicker.vue";
+import { apiClient, generateUuid, normalizeApiError } from "../../shared/api/client";
+import FormField from "../../shared/ui/FormField.vue";
+import PhotoUploadField from "../../shared/ui/PhotoUploadField.vue";
 
 const STATUS_LABELS = {
   saved: "сохранено",
@@ -69,12 +66,15 @@ const STATUS_LABELS = {
 const form = reactive({
   name: "",
   description: "",
-  category: "",
-  category_two: "",
-  category_three: "",
   price: "",
-  photo: "",
 });
+
+const selectedCategory = ref(null);
+const photoFieldRef = ref(null);
+const photoFile = ref(null);
+const previewUrl = ref("");
+const photoError = ref("");
+let uploadedPhotoUrl = "";
 
 const submitting = ref(false);
 const errorMessage = ref("");
@@ -84,25 +84,67 @@ function statusLabel(status) {
   return STATUS_LABELS[status] || status;
 }
 
+function pickPhoto(file) {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+  photoFile.value = file;
+  previewUrl.value = URL.createObjectURL(file);
+  photoError.value = "";
+  uploadedPhotoUrl = "";
+}
+
+function clearPhoto() {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+  photoFile.value = null;
+  previewUrl.value = "";
+  photoError.value = "";
+  uploadedPhotoUrl = "";
+}
+
+onBeforeUnmount(() => {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+});
+
 async function submitForm() {
   errorMessage.value = "";
+  photoError.value = "";
+  if (!selectedCategory.value?.category_one) {
+    errorMessage.value = "Выберите категорию из списка.";
+    return;
+  }
   const parsedPrice = Number(form.price);
   if (!Number.isInteger(parsedPrice) || parsedPrice < 0) {
     errorMessage.value = "Укажите цену товара в рублях целым неотрицательным числом";
     return;
   }
+  if (!photoFile.value && !uploadedPhotoUrl) {
+    photoError.value = "Прикрепите фото товара.";
+    return;
+  }
 
   submitting.value = true;
   try {
-    const { data } = await apiClient.post("/api/v1/products/publish", {
-      name: form.name,
-      description: form.description,
-      category: form.category,
-      category_two: form.category_two || "",
-      category_three: form.category_three || "",
-      price: parsedPrice,
-      photo: form.photo,
-    });
+    if (photoFile.value && !uploadedPhotoUrl) {
+      const fd = new FormData();
+      fd.append("file", photoFile.value);
+      const { data: uploaded } = await apiClient.post("/api/v1/products/photos", fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      uploadedPhotoUrl = uploaded.photo_url;
+    }
+
+    const { data } = await apiClient.post(
+      "/api/v1/products/publish",
+      {
+        name: form.name,
+        description: form.description,
+        category: selectedCategory.value.category_one,
+        category_two: selectedCategory.value.category_two || "",
+        category_three: selectedCategory.value.category_three || "",
+        price: parsedPrice,
+        photo: uploadedPhotoUrl,
+      },
+      { headers: { "Idempotency-Key": generateUuid() } }
+    );
     publishedProduct.value = data.product;
   } catch (err) {
     errorMessage.value = normalizeApiError(err).message;
@@ -119,22 +161,21 @@ async function submitForm() {
   padding: 24px 16px;
 }
 
+.required-legend {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.required-mark {
+  color: #dc2626;
+  font-weight: 700;
+}
+
 .publish-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.categories {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
 }
 
 .status-error {

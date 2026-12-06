@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, UploadFile
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.auth.service import require_service_token
 from core.errors import CoreError
+from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.publication.operations import (
     claim_outbox,
     get_product,
@@ -28,6 +29,29 @@ internal_router = APIRouter(
     tags=["publication"],
     dependencies=[Depends(require_service_token)],
 )
+
+
+@public_router.post(
+    "/photos",
+    status_code=201,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+async def public_upload_product_photo(
+    request: Request,
+    file: UploadFile,
+    session: SessionUser = Depends(get_current_session),
+) -> dict[str, str]:
+    raw = await file.read(MAX_PHOTO_BYTES + 1)
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        media = store_media_bytes(
+            conn,
+            owner_user_id=session.user_id,
+            raw_bytes=raw,
+            declared_content_type=file.content_type,
+            namespace="product",
+        )
+    return {"photo_url": f"/api/v1/products/photos/{media['id']}"}
 
 
 @public_router.post(
