@@ -29,7 +29,7 @@ def _login(client: TestClient, user_id: int) -> None:
     assert resp.status_code == 200, resp.text
 
 
-def _seed_user(conn: psycopg.Connection, user_id: int, name: str, rights: str | None = None) -> None:
+def _seed_user(conn: psycopg.Connection, user_id: int, name: str, rights: str = "user") -> None:
     conn.execute(
         """
         INSERT INTO users (user_id, name, offerta, tfone, city, rights)
@@ -186,7 +186,7 @@ def test_referral_tree_forbidden_for_other_user_and_allowed_for_admin() -> None:
     admin_id = 990000881007
 
     with psycopg.connect(dsn) as conn:
-        _seed_user(conn, stranger_id, "Посторонний", rights=None)
+        _seed_user(conn, stranger_id, "Посторонний", rights="user")
         _seed_user(conn, admin_id, "Админ Реф", rights="admin")
         conn.commit()
 
