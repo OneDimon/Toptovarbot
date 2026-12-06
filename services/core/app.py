@@ -29,6 +29,8 @@ from core.verification.api import internal_router as verification_internal_route
 from core.verification.api import public_router as verification_public_router
 from core.referral.api import internal_router as referral_internal_router
 from core.referral.api import public_router as referral_public_router
+from core.subscription.api import internal_router as subscription_internal_router
+from core.subscription.api import public_router as subscription_public_router
 
 
 class HealthResponse(BaseModel):
@@ -77,6 +79,8 @@ def create_app(db_pool: DatabasePool | None = None) -> FastAPI:
     app.include_router(verification_internal_router)
     app.include_router(referral_public_router)
     app.include_router(referral_internal_router)
+    app.include_router(subscription_public_router)
+    app.include_router(subscription_internal_router)
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["health"])
     def public_health() -> HealthResponse:

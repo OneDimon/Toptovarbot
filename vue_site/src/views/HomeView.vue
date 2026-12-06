@@ -3,9 +3,15 @@
     <header class="tt-intro">
       <h1 id="cabinet-title">Кабинет</h1>
       <p v-if="userName">{{ userName }}</p>
+      <p v-if="subscriptionBadge" class="tt-sub-badge" :class="subscriptionActive ? 'is-active' : ''">
+        {{ subscriptionBadge }}
+      </p>
       <div class="tt-intro__actions">
         <router-link to="/wallet" class="tt-button">
           Кошелёк
+        </router-link>
+        <router-link to="/subscription" class="tt-button">
+          Подписка
         </router-link>
         <router-link to="/referral" class="tt-button">
           Реферальный кабинет
@@ -60,6 +66,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { apiClient } from '../shared/api/client'
 import { sessionState } from '../shared/session'
 import { describeMissingField, getRoleSettings, roleDefinitions } from '../shared/roleSettings'
 import LoadingState from '../shared/ui/LoadingState.vue'
@@ -98,9 +105,18 @@ const summaryByRole = {
 }
 
 const settings = ref(null)
+const subscription = ref(null)
 const loading = ref(true)
 const error = ref('')
 const userName = computed(() => sessionState.user?.name || '')
+const subscriptionActive = computed(() => subscription.value?.active === true)
+const subscriptionBadge = computed(() => {
+  if (!subscription.value) return ''
+  if (subscription.value.active && subscription.value.date_end_subscription) {
+    return `Подписка активна до ${new Date(subscription.value.date_end_subscription).toLocaleDateString('ru-RU')}`
+  }
+  return subscription.value.active ? 'Подписка активна' : 'Без подписки'
+})
 const roles = computed(() => roleDefinitions.map(role => {
   const saved = settings.value?.[role.id] || {}
   return {
@@ -116,7 +132,12 @@ async function loadRoles() {
   loading.value = true
   error.value = ''
   try {
-    settings.value = await getRoleSettings()
+    const [rolesData, subResp] = await Promise.all([
+      getRoleSettings(),
+      apiClient.get('/api/v1/subscriptions/me').catch(() => ({ data: null }))
+    ])
+    settings.value = rolesData
+    subscription.value = subResp?.data || null
   } catch (requestError) {
     error.value = requestError.normalized?.message || 'Не удалось загрузить настройки ролей.'
   } finally {
@@ -154,6 +175,22 @@ onMounted(loadRoles)
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+.tt-sub-badge {
+  display: inline-block;
+  margin-top: 6px !important;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #854d0e;
+  background: #fef3c7;
+}
+
+.tt-sub-badge.is-active {
+  color: #166534;
+  background: #dcfce7;
 }
 
 .tt-role-grid {

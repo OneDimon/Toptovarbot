@@ -19,6 +19,7 @@ import NotFoundView from '../views/NotFoundView.vue'
 
 import ReferralUser from '../views/ReferralUser.vue'
 import WalletView from '../features/wallet/WalletView.vue'
+import SubscriptionView from '../features/subscription/SubscriptionView.vue'
 import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
 
 import catalogRoutes from '../features/catalog/routes'
@@ -76,6 +77,12 @@ const routes = [
     path: '/wallet',
     name: 'Wallet',
     component: WalletView,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/subscription',
+    name: 'Subscription',
+    component: SubscriptionView,
     meta: { requiresAuth: true }
   },
   {
