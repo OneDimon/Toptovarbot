@@ -75,8 +75,8 @@ def ensure_schema() -> None:
             )
             cur.execute(
                 """
-                INSERT INTO location_loader (user_id, market, address, floor)
-                VALUES (900002, 'Садовод', 'Корпус А', 1), (900003, 'Садовод', 'Корпус Б', 2)
+                INSERT INTO location_loader (user_id)
+                VALUES (900002), (900003)
                 ON CONFLICT (user_id) DO NOTHING
                 """
             )

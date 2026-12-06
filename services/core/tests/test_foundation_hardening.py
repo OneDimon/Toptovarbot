@@ -56,8 +56,8 @@ def _seed_user(
             if loader_ready:
                 cur.execute(
                     """
-                    INSERT INTO location_loader (user_id, market, address, floor)
-                    VALUES (%s, 'Садовод', 'Корпус А', 1)
+                    INSERT INTO location_loader (user_id)
+                    VALUES (%s)
                     ON CONFLICT (user_id) DO NOTHING
                     """,
                     (user_id,),
