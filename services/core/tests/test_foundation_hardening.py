@@ -62,7 +62,7 @@ def _seed_user(
                         ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
                         RETURNING id
                     )
-                    INSERT INTO location_loader_lines (location_loader_id, line_name)
+                    INSERT INTO location_loader_lines (location_loader_id, line)
                     SELECT id, '1' FROM ins
                     ON CONFLICT DO NOTHING
                     """,
