@@ -65,11 +65,13 @@ const actions = {
   ],
   seller: [
     { to: '/publish', label: 'Опубликовать товар' },
-    { to: '/seller/requests', label: 'Входящие запросы' }
+    { to: '/seller/requests', label: 'Входящие запросы' },
+    { to: '/seller/verification', label: 'QR-верификация' }
   ],
   loader: [
     { to: '/loader/deliveries', label: 'Очередь и заказы' },
-    { to: '/loader/confirm-location', label: 'Проверить точку продавца' }
+    { to: '/loader/confirm-location', label: 'Проверить точку продавца' },
+    { to: '/verify', label: 'QR-проверки' }
   ]
 }
 

@@ -8,6 +8,8 @@ import LoaderDeliveriesView from '../features/loader/LoaderDeliveriesView.vue'
 import PublicProfileView from '../features/reviews/PublicProfileView.vue'
 import LoaderConfirmLocationView from '../features/moderation/LoaderConfirmLocationView.vue'
 import AdminPanelView from '../features/admin/AdminPanelView.vue'
+import SellerVerificationView from '../features/verification/SellerVerificationView.vue'
+import VerifierTasksView from '../features/verification/VerifierTasksView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import OnboardingView from '../views/OnboardingView.vue'
@@ -97,6 +99,18 @@ const routes = [
     name: 'AdminPanel',
     component: AdminPanelView,
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/seller/verification',
+    name: 'SellerVerification',
+    component: SellerVerificationView,
+    meta: { requiresAuth: true, requiredRole: 'seller' }
+  },
+  {
+    path: '/verify',
+    name: 'VerifierTasks',
+    component: VerifierTasksView,
+    meta: { requiresAuth: true, requiredRole: 'loader' }
   },
   ...catalogRoutes,
   ...publicationRoutes,
