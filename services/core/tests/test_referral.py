@@ -25,7 +25,7 @@ def ensure_schema() -> None:
 def _login(client: TestClient, user_id: int) -> None:
     bot_token = os.getenv("BOT_TOKEN", "test-bot-token")
     init_data = build_init_data(user_id=user_id, bot_token=bot_token)
-    resp = client.post("/api/v1/auth/telegram/webapp", json={"init_data": init_data})
+    resp = client.post("/api/v1/auth/telegram/init", json={"init_data": init_data})
     assert resp.status_code == 200, resp.text
 
 
