@@ -102,7 +102,7 @@ def test_referral_summary_and_tree_chain() -> None:
         conn.commit()
 
     app = create_app(DatabasePool(dsn))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         _login(client, sponsor_id)
 
         me_resp = client.get("/api/v1/referral/me")
@@ -159,7 +159,7 @@ def test_referral_empty_tree() -> None:
         conn.commit()
 
     app = create_app(DatabasePool(dsn))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         _login(client, lonely_id)
 
         me_resp = client.get("/api/v1/referral/me")
@@ -192,7 +192,7 @@ def test_referral_tree_forbidden_for_other_user_and_allowed_for_admin() -> None:
         conn.commit()
 
     app = create_app(DatabasePool(dsn))
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         _login(client, stranger_id)
         forbidden_resp = client.get(f"/api/v1/referral/tree?user_id={sponsor_id}")
         assert forbidden_resp.status_code == 403, forbidden_resp.text
