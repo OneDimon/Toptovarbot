@@ -5,6 +5,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 import psycopg
+from psycopg.rows import dict_row
 import pytest
 
 from core.app import create_app
@@ -134,8 +135,8 @@ def test_verification_lifecycle_bonus_and_expiration(monkeypatch):
         assert sorted(codes) == [200, 409]
 
         # Определим победителя и проверим откат при сбое бонуса
-        with psycopg.connect(dsn) as conn:
-            winner = conn.execute("SELECT verifier_id FROM verification_tasks WHERE id = %s", (task_id,)).fetchone()[0]
+        with psycopg.connect(dsn, row_factory=dict_row) as conn:
+            winner = conn.execute("SELECT verifier_id FROM verification_tasks WHERE id = %s", (task_id,)).fetchone()["verifier_id"]
             with pytest.raises(RuntimeError, match="bonus boom"):
                 submit_verification_result(
                     conn,
