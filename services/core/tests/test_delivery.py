@@ -80,13 +80,6 @@ def ensure_schema() -> None:
                 ON CONFLICT (user_id) DO NOTHING
                 """
             )
-            cur.execute(
-                """
-                INSERT INTO location_loader_lines (user_id, line_name)
-                VALUES (900002, '1'), (900003, '2')
-                ON CONFLICT (user_id, line_name) DO NOTHING
-                """
-            )
         conn.commit()
 
 

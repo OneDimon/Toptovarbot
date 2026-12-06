@@ -62,16 +62,7 @@ def _seed_user(
                     """,
                     (user_id,),
                 )
-                cur.execute(
-                    """
-                    INSERT INTO location_loader_lines (user_id, line_name)
-                    VALUES (%s, '1')
-                    ON CONFLICT (user_id, line_name) DO NOTHING
-                    """,
-                    (user_id,),
-                )
             else:
-                cur.execute("DELETE FROM location_loader_lines WHERE user_id = %s", (user_id,))
                 cur.execute("DELETE FROM location_loader WHERE user_id = %s", (user_id,))
         conn.commit()
 

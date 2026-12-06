@@ -38,7 +38,16 @@ def process_stub_payment_event(
     if not payment_method.strip() or not payment_id.strip():
         raise CoreError("invalid_payment_id", "payment_method and payment_id are required", 400)
 
+    import hashlib
+
+    lock_key = int.from_bytes(
+        hashlib.sha256(f"{payment_method}:{payment_id}".encode("utf-8")).digest()[:8],
+        "big",
+        signed=True,
+    )
+
     with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock_key,))
         existing = conn.execute(
             """
             SELECT id, user_id, coins_amount, payment_method, payment_id, status
