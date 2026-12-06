@@ -3,9 +3,14 @@
     <header class="tt-intro">
       <h1 id="cabinet-title">Кабинет</h1>
       <p v-if="userName">{{ userName }}</p>
-      <router-link v-if="sessionState.user?.rights === 'admin'" to="/admin" class="tt-button">
-        Панель администратора
-      </router-link>
+      <div class="tt-intro__actions">
+        <router-link to="/referral" class="tt-button">
+          Реферальный кабинет
+        </router-link>
+        <router-link v-if="sessionState.user?.rights === 'admin'" to="/admin" class="tt-button">
+          Панель администратора
+        </router-link>
+      </div>
     </header>
 
     <LoadingState v-if="loading" message="Загружаем настройки ролей" />
@@ -139,6 +144,13 @@ onMounted(loadRoles)
 .tt-intro p {
   margin-top: 4px;
   color: #475569;
+}
+
+.tt-intro__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .tt-role-grid {

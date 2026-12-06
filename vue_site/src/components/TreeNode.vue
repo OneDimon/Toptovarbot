@@ -1,40 +1,42 @@
 <template>
-  <li>
-    <div class="node">
-      <div class="node-header" @click="toggle">
-        <span class="node-title">{{ node.name }}</span>
-        <span class="node-params">
-          Объем: {{ node.volume }},
-          Групповой: {{ node.groupVolume }},
-          Совокупный: {{ node.totalVolume }},
-          Статус: {{ node.status }}
-        </span>
-        <!-- Кнопка для разворачивания/сворачивания, если есть дочерние узлы -->
-        <button v-if="hasChildren" @click.stop="toggle">
-          {{ expanded ? '-' : '+' }}
+  <li class="tt-tree-item">
+    <div class="tt-node" :class="{ 'tt-node--active': node.active }">
+      <div class="tt-node__header">
+        <div class="tt-node__title-row">
+          <router-link :to="`/users/${node.user_id}`" class="tt-node__name">
+            {{ node.name }}
+          </router-link>
+          <span class="tt-badge" :class="node.active ? 'tt-badge--active' : 'tt-badge--idle'">
+            {{ node.active ? 'Активен' : 'Неактивен' }}
+          </span>
+          <span class="tt-badge tt-badge--status">{{ node.status }}</span>
+        </div>
+
+        <button
+          v-if="hasChildren"
+          type="button"
+          class="tt-node__toggle"
+          @click="toggle"
+        >
+          {{ expanded ? 'Свернуть' : `Развернуть (${node.children.length})` }}
         </button>
       </div>
 
-      <!-- Скрытые по умолчанию детали узла -->
-      <div v-if="expanded" class="node-details">
-        <p v-if="node.details">{{ node.details }}</p>
-
-        <!-- Вывод контактов -->
-        <ul v-if="node.contacts && node.contacts.length" class="contacts-list">
-          <li v-for="contact in node.contacts" :key="contact.id">
-            <strong>{{ contact.contactType }}:</strong> {{ contact.contact }}
-          </li>
-        </ul>
-
-        <!-- Если есть дочерние узлы, рекурсивно выводим их -->
-        <ul v-if="node.children && node.children.length">
-          <TreeNode
-            v-for="child in node.children"
-            :key="child.id"
-            :node="child"
-          />
-        </ul>
+      <div class="tt-node__metrics">
+        <span>ЛО: <strong>{{ node.points }}</strong></span>
+        <span>ГО: <strong>{{ node.group_points }}</strong></span>
+        <span>СОП: <strong>{{ node.sop }}</strong></span>
+        <span v-if="node.last_status">Прошлый: {{ node.last_status }}</span>
+        <span v-if="node.potential_status">Потенциал: {{ node.potential_status }}</span>
       </div>
+
+      <ul v-if="expanded && hasChildren" class="tt-node__children">
+        <TreeNode
+          v-for="child in node.children"
+          :key="child.user_id"
+          :node="child"
+        />
+      </ul>
     </div>
   </li>
 </template>
@@ -45,84 +47,116 @@ export default {
   props: {
     node: {
       type: Object,
-      required: true,
+      required: true
     },
+    defaultExpanded: {
+      type: Boolean,
+      default: false
+    }
   },
   data() {
     return {
-      expanded: false,
-    };
+      expanded: this.defaultExpanded || this.node.level === 0
+    }
   },
   computed: {
     hasChildren() {
-      return (
-        (this.node.children && this.node.children.length > 0) ||
-        (this.node.contacts && this.node.contacts.length > 0)
-      );
-    },
+      return Array.isArray(this.node.children) && this.node.children.length > 0
+    }
   },
   methods: {
     toggle() {
-      this.expanded = !this.expanded;
-    },
-  },
-};
+      this.expanded = !this.expanded
+    }
+  }
+}
 </script>
 
 <style scoped>
-.node {
-  border: 1px solid #ccc;
-  padding: 10px;
-  margin-bottom: 5px;
-  border-radius: 4px;
-  background: #fafafa;
-  cursor: pointer;
-  transition: background 0.3s;
+.tt-tree-item {
+  list-style: none;
 }
 
-.node:hover {
-  background: #f0f0f0;
+.tt-node {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
 }
 
-.node-header {
+.tt-node--active {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.tt-node__header {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.node-title {
-  font-weight: bold;
-  font-size: 16px;
-  margin-bottom: 5px;
+.tt-node__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.node-params {
-  font-size: 14px;
-  color: #555;
+.tt-node__name {
+  font-weight: 700;
+  color: #1d4ed8;
+  text-decoration: none;
 }
 
-.node-details {
-  margin-top: 10px;
-  padding-left: 20px;
-  border-left: 2px solid #eee;
+.tt-node__name:hover {
+  text-decoration: underline;
 }
 
-.contacts-list {
-  margin-top: 10px;
-  padding-left: 15px;
-  font-size: 14px;
-  color: #444;
+.tt-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
 }
 
-.contacts-list li {
-  margin-bottom: 5px;
+.tt-badge--active {
+  color: #166534;
+  background: #dcfce7;
 }
 
-button {
-  background: none;
-  border: none;
-  font-size: 16px;
-  cursor: pointer;
-  align-self: flex-end;
-  margin-top: 5px;
+.tt-badge--idle {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.tt-badge--status {
+  color: #1e3a8a;
+  background: #dbeafe;
+}
+
+.tt-node__toggle {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.tt-node__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.tt-node__children {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0 0 0 16px;
+  border-left: 2px solid #cbd5e1;
 }
 </style>

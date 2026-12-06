@@ -1,3 +1,4 @@
+import os
 from aiogram import types
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from aiogram.fsm.context import FSMContext
@@ -30,7 +31,8 @@ class Menu (BaseHandler):
     async def _get_builder_menu(self, user_id) -> InlineKeyboardBuilder:
         builder = InlineKeyboardBuilder()
         builder.row(types.InlineKeyboardButton(text="📝 Оформить подписку", callback_data="subscription_menu"))
-        builder.row(types.InlineKeyboardButton(text="📊 Посмотреть таблицу рефералов", url="http://tovartest.ru/referral/?user_id=" + str(user_id) + ""))
+        public_site = os.getenv("PUBLIC_SITE_URL", "https://41.216.182.201").rstrip("/")
+        builder.row(types.InlineKeyboardButton(text="📊 Посмотреть таблицу рефералов", url=f"{public_site}/referral?user_id={user_id}"))
         builder.row(types.InlineKeyboardButton(text="👥 Мои рефералы (риалтайм)", callback_data="my_referrals_live"))
         builder.row(types.InlineKeyboardButton(text="🏠 В главное меню", callback_data="main_menu"))
         return builder
