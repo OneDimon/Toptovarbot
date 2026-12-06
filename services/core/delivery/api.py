@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Header, Request, UploadFile
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
-from core.seller.operations import store_media_bytes
+from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.delivery.operations import (
     complete_delivery,
     create_delivery,
@@ -75,7 +75,7 @@ async def public_upload_delivery_photo(
     file: UploadFile,
     session: SessionUser = Depends(get_current_session),
 ) -> dict[str, str]:
-    raw = await file.read(10 * 1024 * 1024 + 1)
+    raw = await file.read(MAX_PHOTO_BYTES + 1)
     with request.app.state.db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "loader")
         media = store_media_bytes(
