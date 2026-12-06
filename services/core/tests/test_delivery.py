@@ -76,9 +76,9 @@ def ensure_schema() -> None:
             cur.execute(
                 """
                 WITH ins AS (
-                    INSERT INTO location_loader (user_id)
-                    VALUES (900002), (900003)
-                    ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
+                    INSERT INTO location_loader (user_id, name_market, adress, floor)
+                    VALUES (900002, 'Садовод', 'Корпус А', '1'), (900003, 'Садовод', 'Корпус Б', '2')
+                    ON CONFLICT (user_id) DO UPDATE SET name_market = EXCLUDED.name_market
                     RETURNING id
                 )
                 INSERT INTO location_loader_lines (location_loader_id, line)
