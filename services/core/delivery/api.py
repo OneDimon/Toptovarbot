@@ -59,6 +59,25 @@ def public_get_delivery(
         return get_buyer_delivery(conn, session.user_id, order_id)
 
 
+@public_router.post(
+    "/{order_id}/take",
+    response_model=TakeDeliveryResponse,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_take_delivery(
+    order_id: int,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> TakeDeliveryResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return take_delivery(
+            conn,
+            payload=TakeDeliveryRequest(order_id=order_id, loader_id=session.user_id),
+            idempotency_key=idempotency_key,
+        )
+
+
 @router.post("/orders", status_code=201)
 def bot_create_delivery(
     payload: CreateDeliveryRequest,

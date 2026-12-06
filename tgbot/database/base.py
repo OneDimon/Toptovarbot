@@ -1,23 +1,41 @@
-import sys
+import logging
 import os
+import sys
+
 sys.path.append(os.getcwd())
 import psycopg2
 from psycopg2 import Error
-from config_data.config import *
 from psycopg2.extras import RealDictCursor
+from config_data.config import *
 
-class BaseDatabase():
+logger = logging.getLogger(__name__)
+
+
+def _is_write_dml(query: str) -> bool:
+    head = query.lstrip().split(None, 1)[0].upper() if query and query.strip() else ""
+    return head in {"INSERT", "UPDATE", "DELETE"}
+
+
+def _is_ddl(query: str) -> bool:
+    head = query.lstrip().split(None, 1)[0].upper() if query and query.strip() else ""
+    return head in {"CREATE", "ALTER", "DROP", "TRUNCATE"}
+
+
+class BaseDatabase:
     @staticmethod
     def connect():
-        return psycopg2.connect(user=USER, password=PASSWORD, host=HOST, port=PORT, database=DATABASE)
+        return psycopg2.connect(
+            user=USER, password=PASSWORD, host=HOST, port=PORT, database=DATABASE
+        )
 
-    async def query_database(self, query, *params, my_error = False):
+    async def query_database(self, query, *params, my_error=None):
+        should_raise = _is_write_dml(query) if my_error is None else bool(my_error)
         result = False
         try:
             result = await self.__query_database(query, *params)
         except (Exception, Error) as error:
             await self.__exeption_database(error)
-            if my_error:
+            if should_raise:
                 raise
         finally:
             await self.__finally_database(result)
@@ -30,9 +48,12 @@ class BaseDatabase():
             connection = self.connect()
             cursor = connection.cursor(cursor_factory=RealDictCursor)
 
-            # Используем параметризованный запрос для предотвращения SQL-инъекций
             if params:
-                exec_params = params[0] if len(params) == 1 and isinstance(params[0], (tuple, list, dict)) else params
+                exec_params = (
+                    params[0]
+                    if len(params) == 1 and isinstance(params[0], (tuple, list, dict))
+                    else params
+                )
                 cursor.execute(query, exec_params)
             else:
                 cursor.execute(query)
@@ -40,11 +61,10 @@ class BaseDatabase():
             connection.commit()
             if cursor.description is not None:
                 record = cursor.fetchall()
-                if not record:
-                    record = []
-            else:
-                record = True
-            return record
+                return record if record else []
+            if _is_ddl(query):
+                return True
+            return cursor.rowcount
         except Exception:
             if connection is not None:
                 connection.rollback()
@@ -54,12 +74,12 @@ class BaseDatabase():
                 cursor.close()
             if connection is not None:
                 connection.close()
-    
+
     async def __exeption_database(self, error):
-        print("Error while working with PostgreSQL", error)
-    
+        logger.error("Error while working with PostgreSQL: %s", error)
+
     async def __finally_database(self, result):
         if result:
-            print("Запрос выполнен")
+            logger.debug("Запрос выполнен")
         else:
-            print("Запрос не выполнен или ответ пустой")
+            logger.debug("Запрос не выполнен или ответ пустой")

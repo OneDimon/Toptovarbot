@@ -36,13 +36,13 @@ class CategoriesProductDatabase(base.BaseDatabase):
 
     @staticmethod
     async def get_search_history_user(user_id: int, date: str) -> list:
-        query = f"""SELECT * FROM categories_search WHERE USER_ID = {user_id} AND DATETIME = '{date}'"""
-        return await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "SELECT * FROM categories_search WHERE USER_ID = %s AND DATETIME = %s"
+        return await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (user_id, date))
 
     @staticmethod
     async def create_category_product(category_one: str, category_two: str, category_three: str) -> None:
-        query = f"""INSERT INTO categories_product (CATEGORY_one, CATEGORY_two, CATEGORY_three) VALUES ('{category_one}', '{category_two}', '{category_three}')"""
-        await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "INSERT INTO categories_product (CATEGORY_one, CATEGORY_two, CATEGORY_three) VALUES (%s, %s, %s)"
+        await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_one, category_two, category_three))
     @staticmethod
     async def get_all_categories() -> list:
         query = """SELECT * FROM categories_product"""
@@ -50,25 +50,29 @@ class CategoriesProductDatabase(base.BaseDatabase):
     
     @staticmethod
     async def get_user_id_from_categories(category_one: str, category_two: str, category_three: str) -> list:
-        query = f"""SELECT DISTINCT user_id FROM product WHERE category_three = '{category_three}'"""
-        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "SELECT DISTINCT user_id FROM product WHERE category_three = %s"
+        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_three,))
         if sellers_id:
             return sellers_id
-        query = f"""SELECT DISTINCT user_id FROM product WHERE category = '{category_two}'"""
-        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "SELECT DISTINCT user_id FROM product WHERE category = %s"
+        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_two,))
         if sellers_id:
             return sellers_id
-        query = f"""SELECT DISTINCT user_id FROM product WHERE category = '{category_one}'"""
-        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "SELECT DISTINCT user_id FROM product WHERE category = %s"
+        sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_one,))
         return sellers_id
 
     @staticmethod
     async def set_result_search(user_id: int, category_three: str, result: str, hash: str) -> None:
-        query = f"""INSERT INTO categories_search (CATEGORY, DATETIME, USER_ID, RESULT, LINK) VALUES ('{category_three.capitalize()}', '{datetime.now()}', {user_id}, '{result}', '{hash}')"""
-        await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "INSERT INTO categories_search (CATEGORY, DATETIME, USER_ID, RESULT, LINK) VALUES (%s, %s, %s, %s, %s)"
+        await CategoriesProductDatabase.query_database(
+            CategoriesProductDatabase(),
+            query,
+            (category_three.capitalize(), datetime.now(), user_id, result, hash),
+        )
 
     @staticmethod
     async def get_three_categories(category: str) -> list:
-        query = f"""SELECT category_one, category_two, category_three FROM categories_product WHERE CATEGORY_three = '{category}'"""
-        category_all = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+        query = "SELECT category_one, category_two, category_three FROM categories_product WHERE CATEGORY_three = %s"
+        category_all = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category,))
         return category_all[0]

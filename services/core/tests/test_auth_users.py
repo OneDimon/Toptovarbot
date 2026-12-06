@@ -32,6 +32,10 @@ def client(monkeypatch):
             cur.execute("DELETE FROM core_bot_login_requests")
             cur.execute("DELETE FROM core_sessions")
             cur.execute("DELETE FROM core_idempotency")
+            cur.execute("DELETE FROM location_loader_lines WHERE user_id IN (990001, 990002, 990003)")
+            cur.execute("DELETE FROM location_loader WHERE user_id IN (990001, 990002, 990003)")
+            cur.execute("DELETE FROM contacts WHERE user_id IN (990001, 990002, 990003)")
+            cur.execute("DELETE FROM location WHERE user_id IN (990001, 990002, 990003)")
             cur.execute("DELETE FROM referral WHERE user_id IN (990001, 990002, 990003)")
             cur.execute("DELETE FROM users WHERE user_id IN (990001, 990002, 990003)")
 

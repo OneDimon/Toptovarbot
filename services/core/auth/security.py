@@ -19,14 +19,14 @@ CSRF_COOKIE_NAME = "tt_csrf"
 LOGIN_COOKIE_NAME = "tt_login"
 SESSION_TTL_DAYS = 30
 DEFAULT_ALLOWED_ORIGINS = {
-    "https://toptovar.ru",
-    "https://www.toptovar.ru",
     "http://localhost",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
+}
+TEST_ALLOWED_ORIGINS = {
     "http://testserver",
     "https://testserver",
 }
@@ -45,9 +45,11 @@ def hash_token(raw: str) -> str:
 
 def get_allowed_origins() -> set[str]:
     raw = os.getenv("CORE_ALLOWED_ORIGINS", "")
-    if not raw.strip():
-        return DEFAULT_ALLOWED_ORIGINS
-    return {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+    if raw.strip():
+        return {item.strip().rstrip("/") for item in raw.split(",") if item.strip()}
+    if os.getenv("CORE_ENV", "").strip().lower() == "test":
+        return DEFAULT_ALLOWED_ORIGINS | TEST_ALLOWED_ORIGINS
+    return DEFAULT_ALLOWED_ORIGINS
 
 
 def verify_telegram_init_data(

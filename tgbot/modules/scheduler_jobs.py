@@ -11,6 +11,29 @@ from aiogram import Bot
 logger = logging.getLogger(__name__)
 
 
+async def run_with_advisory_lock(lock_key: int, fn) -> bool:
+    """Выполняет задачу только если удалось захватить PostgreSQL advisory lock."""
+    from database.base import BaseDatabase
+
+    conn = None
+    try:
+        conn = BaseDatabase.connect()
+        cur = conn.cursor()
+        cur.execute("SELECT pg_try_advisory_lock(%s)", (lock_key,))
+        acquired = bool(cur.fetchone()[0])
+        if not acquired:
+            logger.info("[Scheduler] Задача %s пропущена: уже выполняется другим экземпляром", lock_key)
+            return False
+        try:
+            await fn()
+            return True
+        finally:
+            cur.execute("SELECT pg_advisory_unlock(%s)", (lock_key,))
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     """Регистрирует все периодические задачи."""
 
@@ -40,18 +63,17 @@ async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     )
     logger.info("[Scheduler] Зарегистрирован: expiring_subscriptions_check (ежедневно)")
 
-    # 4. Ежечасно: истечение QR-токенов и освобождение зависших заданий
     # 4. Ежечасно: обновление курса ЦБ РФ
     scheduler.add_job(
-        _refresh_exchange_rate,
+        lambda: run_with_advisory_lock(900004, _refresh_exchange_rate),
         trigger='cron', minute=5,
         id='refresh_exchange_rate', replace_existing=True,
     )
     logger.info('[Scheduler] Зарегистрирован: refresh_exchange_rate (каждый час)')
 
-    # 5. Ежечасно: истечение заданий верификации
+    # 5. Ежечасно: истечение QR-токенов и освобождение зависших заданий верификации
     scheduler.add_job(
-        lambda: _expire_verification_tasks(bot),
+        lambda: run_with_advisory_lock(900005, lambda: _expire_verification_tasks(bot)),
         trigger='cron', minute=0,
         id='expire_verification_tasks', replace_existing=True,
     )

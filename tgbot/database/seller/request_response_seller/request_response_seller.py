@@ -145,17 +145,17 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
 
     async def set_response_no_product(self, request_id: int):
         date_next_request = (datetime.now() + timedelta(days=2)).strftime('%Y-%m-%d %H:%M:%S')
-        query = f"""UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = '{date_next_request}', RESPONSE = 'нет такого продукта'  WHERE ID = {request_id}"""
-        await self.query_database(query)
+        query = "UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = %s, RESPONSE = 'нет такого продукта' WHERE ID = %s"
+        await self.query_database(query, (date_next_request, request_id))
 
     async def set_request_status_in_progress(self, request_id: int):
-        query = f"""UPDATE request_response_seller SET STATUS = 'в обработке' WHERE ID = {request_id}"""
-        await self.query_database(query)
+        query = "UPDATE request_response_seller SET STATUS = 'в обработке' WHERE ID = %s"
+        await self.query_database(query, (request_id,))
         
     async def set_response_await_product(self, request_id: int, duration_await_day: int):
         date_next_request = (datetime.now() + timedelta(days=duration_await_day)).strftime('%Y-%m-%d %H:%M:%S')
-        query = f"""UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = '{date_next_request}', RESPONSE = 'ожидание продукта' WHERE ID = {request_id}"""
-        await self.query_database(query)
+        query = "UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = %s, RESPONSE = 'ожидание продукта' WHERE ID = %s"
+        await self.query_database(query, (date_next_request, request_id))
 
     async def __validation_data_request_seller(self, arParams: dict)->None: 
         if 'id_buyer' not in arParams or arParams['id_buyer'] == None or type(arParams['id_buyer']) != int:
@@ -169,7 +169,7 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
 
 
     async def __adding_query_database_request_seller(self, arParams: dict)->None:
-        query = f"""INSERT INTO request_response_seller
+        query = """INSERT INTO request_response_seller
         (
             ID_BUYER,
             ID_SELLER,
@@ -180,38 +180,38 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
             CATEGORY,
             LINK_PHOTO
         )
-        VALUES
-        (
-            '{arParams['id_buyer']}',
-            '{arParams['id_seller']}',
-            '{arParams['name_product']}',
-            '{arParams['date_request']}',
-            'не отвечено',
-            '{arParams['hash_request']}',
-            '{arParams['category']}',
-            '{arParams['photo']}'
-        )"""
-        
-        await self.query_database(query)
+        VALUES (%s, %s, %s, %s, 'не отвечено', %s, %s, %s)"""
+        await self.query_database(
+            query,
+            (
+                arParams['id_buyer'],
+                arParams['id_seller'],
+                arParams['name_product'],
+                arParams['date_request'],
+                arParams['hash_request'],
+                arParams['category'],
+                arParams['photo'],
+            ),
+        )
 
     async def get_request_info_request(self, id_seller: int):
         current_date = datetime.now()
-        fifteen_minutes_ago = current_date - timedelta(minutes=15)
-        query = f"""SELECT name_product, date_request, id, link_photo, category 
+        fifteen_minutes_ago = (current_date - timedelta(minutes=15)).strftime('%Y-%m-%d %H:%M:%S')
+        query = """SELECT name_product, date_request, id, link_photo, category 
                 FROM request_response_seller 
-                WHERE id_seller = {id_seller} 
-                AND DATE_REQUEST > '{fifteen_minutes_ago.strftime('%Y-%m-%d %H:%M:%S')}'
+                WHERE id_seller = %s 
+                AND DATE_REQUEST > %s
                 ORDER BY DATE_REQUEST DESC
                 LIMIT 1"""
-        result = await self.query_database(query)
+        result = await self.query_database(query, (id_seller, fifteen_minutes_ago))
         if len(result) > 0:
             return result[0]
         else:
             return None
             
     async def get_request_info_category_all(self, category: str):
-        query = f"""SELECT category_a, category_b, category_c FROM category_database WHERE category_c = '{category}'"""
-        result = await self.query_database(query)
+        query = "SELECT category_a, category_b, category_c FROM category_database WHERE category_c = %s"
+        result = await self.query_database(query, (category,))
         if (len(result) > 0):
             return result[0]
         else:
@@ -235,13 +235,13 @@ class RequestResponseSellerDatabase(base.BaseDatabase):
 
     async def set_respons_finish_seller(self, request_id: int):
         date_next_request = (datetime.now() + timedelta(days=3)).strftime('%Y-%m-%d %H:%M:%S')
-        query = f"""UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = '{date_next_request}' WHERE ID = {request_id}"""
-        await self.query_database(query)
+        query = "UPDATE request_response_seller SET STATUS = 'отвечено', DATE_NEXT_REQUEST = %s WHERE ID = %s"
+        await self.query_database(query, (date_next_request, request_id))
 
     async def get_seller_survey(self, id_seller: int):
         date = datetime.now().strftime('%Y-%m-%d')
-        query = f"""SELECT * FROM request_response_seller WHERE ID_SELLER = {id_seller} AND DATE(date_request) = '{date}'"""
-        result = await self.query_database(query)
+        query = "SELECT * FROM request_response_seller WHERE ID_SELLER = %s AND DATE(date_request) = %s"
+        result = await self.query_database(query, (id_seller, date))
         return result
     async def get_seller_id_by_request(self, request_id: int, buyer_id: int) -> int | None:
         """Получить ID продавца по ID запроса — используется для привязки отзыва."""

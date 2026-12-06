@@ -1,0 +1,82 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: toptovar_test
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d toptovar_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  core:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env.example
+    environment:
+      PYTHONPATH: /app/services
+    command: >
+      sh -c "pip install -q -r services/core/requirements.txt &&
+             python -m core.devtools.bootstrap_stand --dsn $$CORE_DATABASE_URL &&
+             uvicorn core.app:app --host 0.0.0.0 --port 8100"
+    ports:
+      - "8100:8100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env.example
+    environment:
+      PYTHONPATH: /app:/app/services
+      CORE_BASE_URL: http://core:8100
+    command: >
+      sh -c "pip install -q -r services/core/requirements.txt &&
+             python -m services.worker.main"
+    depends_on:
+      - core
+
+  scheduler:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env.example
+    environment:
+      PYTHONPATH: /app/tgbot:/app:/app/services
+    command: >
+      sh -c "pip install -q -r tgbot/requirements.txt &&
+             python -m services.scheduler.main"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bot:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file:
+      - .env.example
+    environment:
+      PYTHONPATH: /app/tgbot:/app:/app/services
+      CORE_API_URL: http://core:8100
+      ENABLE_EMBEDDED_SCHEDULER: "0"
+    command: >
+      sh -c "pip install -q -r tgbot/requirements.txt &&
+             python tgbot/main.py"
+    depends_on:
+      - core

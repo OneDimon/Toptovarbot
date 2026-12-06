@@ -19,6 +19,7 @@ from core.publication.api import internal_router as publication_internal_router
 from core.publication.api import public_router as publication_public_router
 from core.survey.api import internal_router as survey_internal_router
 from core.survey.api import public_router as survey_public_router
+from core.payments.api import internal_router as payments_internal_router
 
 
 class HealthResponse(BaseModel):
@@ -57,6 +58,7 @@ def create_app(db_pool: DatabasePool | None = None) -> FastAPI:
     app.include_router(publication_internal_router)
     app.include_router(survey_public_router)
     app.include_router(survey_internal_router)
+    app.include_router(payments_internal_router)
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["health"])
     def public_health() -> HealthResponse:

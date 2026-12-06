@@ -32,9 +32,10 @@ async def main():
         os.makedirs(log_dir, exist_ok=True)
     # Подключить обработчик ошибок
     loader.dp.error.register(CustomLogger('logs/error_logs/general.log').loging_hanlder_errors)
-    # Запустить планировщик задач
-    scheduler = AsyncIOScheduler()
-    await setup_all_schedulers(scheduler, loader.bot)
+    # Запустить планировщик задач (по умолчанию вынесен в отдельный процесс services.scheduler)
+    if os.getenv("ENABLE_EMBEDDED_SCHEDULER", "0").strip() == "1":
+        scheduler = AsyncIOScheduler()
+        await setup_all_schedulers(scheduler, loader.bot)
     # Запустить polling
     await loader.dp.start_polling(loader.bot)
 

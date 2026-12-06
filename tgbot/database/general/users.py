@@ -81,9 +81,24 @@ class UsersDatabase(base.BaseDatabase):
         query = """UPDATE users SET TFONE = %s WHERE USER_ID = %s"""
         await UsersDatabase.query_database(UsersDatabase(), query, tfone, user_id)
 
+    ALLOWED_PROPERTIES = frozenset({
+        "name",
+        "city",
+        "role",
+        "offerta",
+        "tfone",
+        "subscription",
+        "date_end_subscription",
+        "rights",
+        "is_verified_seller",
+    })
+
     @staticmethod 
     async def set_property(user_id : int, property : str, value : str):
-        query = f"""UPDATE users SET {property} = %s WHERE USER_ID = %s"""
+        prop_name = property.strip().lower()
+        if prop_name not in UsersDatabase.ALLOWED_PROPERTIES:
+            raise ValueError(f"Disallowed user property: {property}")
+        query = f"""UPDATE users SET {prop_name} = %s WHERE USER_ID = %s"""
         await UsersDatabase.query_database(UsersDatabase(), query, value, user_id)
     @staticmethod
     async def get_users_with_expiring_subscription(days: int = 3) -> list:
@@ -94,7 +109,7 @@ class UsersDatabase(base.BaseDatabase):
                    EXTRACT(DAY FROM DATE_END_SUBSCRIPTION - NOW()) AS days_left
             FROM users
             WHERE SUBSCRIPTION = TRUE
-              AND DATE_END_SUBSCRIPTION BETWEEN NOW() AND NOW() + INTERVAL '%s days'
+              AND DATE_END_SUBSCRIPTION BETWEEN NOW() AND NOW() + make_interval(days => %s)
         """
         return await UsersDatabase.query_database(UsersDatabase(), query, (days,))
 

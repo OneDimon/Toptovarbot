@@ -13,26 +13,26 @@ class SystemInfoDatabase(base.BaseDatabase):
         await SystemInfoDatabase.query_database(SystemInfoDatabase(), query)
 
     @staticmethod
-    async def get_system_info(name: str) -> str:
-        query = f"SELECT VALUE FROM system_info WHERE NAME = '{name}'"
-        result = await SystemInfoDatabase.query_database(SystemInfoDatabase(), query)
-        if (not result):
+    async def get_system_info(name: str) -> str | None:
+        query = "SELECT VALUE FROM system_info WHERE NAME = %s"
+        result = await SystemInfoDatabase.query_database(SystemInfoDatabase(), query, (name,), my_error=True)
+        if not result:
             return None
         return result[0]['value']
     
     @staticmethod
     async def set_system_info(name: str, value: str) -> None:
-        query = f"INSERT INTO system_info (NAME, VALUE) VALUES ('{name}', '{value}') ON CONFLICT (NAME) DO UPDATE SET VALUE = '{value}'"
-        await SystemInfoDatabase.query_database(SystemInfoDatabase(), query)
+        query = "INSERT INTO system_info (NAME, VALUE) VALUES (%s, %s) ON CONFLICT (NAME) DO UPDATE SET VALUE = EXCLUDED.VALUE"
+        await SystemInfoDatabase.query_database(SystemInfoDatabase(), query, (name, value), my_error=True)
 
     @staticmethod
     async def update_system_balance()->None:
         query = """SELECT balance, points FROM referral"""
-        result = await SystemInfoDatabase.query_database(SystemInfoDatabase(), query)
+        result = await SystemInfoDatabase.query_database(SystemInfoDatabase(), query, my_error=True)
         system_balance = 0
-        for i in result:
-            balance = i[0] if i[0] != None else 0
-            points = i[1] if i[1] != None else 0
-            system_balance += balance + points
+        for i in result or []:
+            balance = i['balance'] if isinstance(i, dict) else i[0]
+            points = i['points'] if isinstance(i, dict) else i[1]
+            system_balance += (balance or 0) + (points or 0)
         await SystemInfoDatabase.set_system_info('system_balance', str(system_balance))
             

@@ -12,6 +12,36 @@ from core.delivery.schemas import (
     TakeDeliveryResponse,
 )
 from core.errors import CoreError
+from core.users.roles import require_ready_role
+
+
+def _require_active_subscription(conn: Connection, user_id: int) -> None:
+    row = conn.execute(
+        """
+        SELECT subscription, date_end_subscription
+        FROM users
+        WHERE user_id = %s
+        """,
+        (user_id,),
+    ).fetchone()
+    if not row or not row["subscription"]:
+        raise CoreError(
+            code="subscription_required",
+            message="Требуется активная подписка грузчика",
+            status_code=403,
+        )
+    end_dt = row["date_end_subscription"]
+    if end_dt is not None:
+        is_active = conn.execute(
+            "SELECT (%s::timestamptz > NOW()) AS ok",
+            (end_dt,),
+        ).fetchone()
+        if not is_active or not is_active["ok"]:
+            raise CoreError(
+                code="subscription_required",
+                message="Срок подписки грузчика истёк",
+                status_code=403,
+            )
 
 
 def _hash_request(payload: TakeDeliveryRequest) -> str:
@@ -38,9 +68,17 @@ def take_delivery(
 
     repository = repo or DeliveryRepository()
     request_hash = _hash_request(payload)
+    scoped_key = hashlib.sha256(
+        f"delivery.take:{payload.loader_id}:{idempotency_key}".encode("utf-8")
+    ).hexdigest()
+    lock = int.from_bytes(bytes.fromhex(scoped_key[:16]), "big", signed=True)
 
     with conn.transaction():
-        existing = repository.get_idempotency(conn, idempotency_key)
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
+        require_ready_role(conn, payload.loader_id, "loader")
+        _require_active_subscription(conn, payload.loader_id)
+
+        existing = repository.get_idempotency(conn, scoped_key)
         if existing is not None:
             if existing["request_hash"] != request_hash:
                 raise CoreError(
@@ -86,7 +124,7 @@ def take_delivery(
         )
         repository.save_idempotency(
             conn,
-            idempotency_key=idempotency_key,
+            idempotency_key=scoped_key,
             operation="take_delivery",
             request_hash=request_hash,
             status_code=200,
