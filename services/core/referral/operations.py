@@ -100,16 +100,16 @@ def get_referral_tree(
     conn: Connection,
     *,
     actor_user_id: int,
-    actor_rights: str | None,
     target_user_id: int | None = None,
     max_level: int = 8,
     repo: ReferralRepository | None = None,
 ) -> ReferralTreeResponse:
-    root_id = target_user_id if target_user_id is not None else actor_user_id
-    if root_id != actor_user_id and actor_rights != "admin":
-        raise CoreError("forbidden", "Доступ к чужому реферальному дереву запрещён", 403)
-
     repository = repo or ReferralRepository()
+    root_id = target_user_id if target_user_id is not None else actor_user_id
+    if root_id != actor_user_id:
+        actor_rights = repository.get_user_rights(conn, actor_user_id)
+        if actor_rights != "admin":
+            raise CoreError("forbidden", "Доступ к чужому реферальному дереву запрещён", 403)
     root_row = repository.get_user_referral(conn, root_id)
     if root_row is not None:
         root_name = (root_row.get("name") or "").strip() or f"Пользователь {root_id}"

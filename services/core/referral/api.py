@@ -33,7 +33,6 @@ def public_get_referral_tree(
         return get_referral_tree(
             conn,
             actor_user_id=session.user_id,
-            actor_rights=session.rights,
             target_user_id=user_id,
             max_level=max_level,
         )

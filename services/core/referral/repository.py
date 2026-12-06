@@ -38,6 +38,15 @@ class ReferralRepository:
             row = cur.fetchone()
             return str(row["name"]) if row and row.get("name") else None
 
+    def get_user_rights(self, conn: Connection, user_id: int) -> str | None:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT rights FROM users WHERE user_id = %s LIMIT 1",
+                (user_id,),
+            )
+            row = cur.fetchone()
+            return str(row["rights"]) if row and row.get("rights") else None
+
     def list_direct_referrals(self, conn: Connection, referrer_id: int) -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
