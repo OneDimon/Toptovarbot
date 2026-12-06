@@ -8,6 +8,7 @@ from core.delivery.repository import DeliveryRepository
 from core.delivery.schemas import (
     CreateDeliveryRequest,
     DeliveryOrderDTO,
+    DeliveryTransitionResponse,
     TakeDeliveryRequest,
     TakeDeliveryResponse,
 )
@@ -184,3 +185,207 @@ def get_buyer_delivery(conn: Connection, buyer_id: int, order_id: int) -> Delive
     if row is None:
         raise CoreError("delivery_not_found", "Заявка не найдена", 404)
     return DeliveryOrderDTO.model_validate(row)
+
+
+def _matches_loader_tokens(row: dict, tokens: list[str]) -> bool:
+    if not tokens:
+        return False
+    haystack = f"{row.get('address_from') or ''} {row.get('address_to') or ''}".lower()
+    return any(tok in haystack for tok in tokens)
+
+
+def list_open_deliveries_for_loader(
+    conn: Connection,
+    loader_id: int,
+    *,
+    only_matching: bool = False,
+    repo: DeliveryRepository | None = None,
+) -> list[DeliveryOrderDTO]:
+    repository = repo or DeliveryRepository()
+    require_ready_role(conn, loader_id, "loader")
+    _require_active_subscription(conn, loader_id)
+
+    tokens = repository.get_loader_location_tokens(conn, loader_id)
+    rows = repository.list_open_orders(conn)
+    items: list[DeliveryOrderDTO] = []
+    for row in rows:
+        matched = _matches_loader_tokens(row, tokens)
+        if only_matching and not matched:
+            continue
+        dto = DeliveryOrderDTO.model_validate(row)
+        dto.matches_location = matched
+        items.append(dto)
+    items.sort(key=lambda item: (not bool(item.matches_location), -item.id))
+    return items
+
+
+def list_loader_deliveries(
+    conn: Connection,
+    loader_id: int,
+    *,
+    repo: DeliveryRepository | None = None,
+) -> list[DeliveryOrderDTO]:
+    repository = repo or DeliveryRepository()
+    require_ready_role(conn, loader_id, "loader")
+    rows = repository.list_loader_orders(conn, loader_id)
+    return [DeliveryOrderDTO.model_validate(row) for row in rows]
+
+
+def _check_order_transition_error(
+    conn: Connection,
+    repository: DeliveryRepository,
+    order_id: int,
+    loader_id: int,
+    expected_status: str,
+) -> None:
+    existing = repository.get_order_by_id(conn, order_id)
+    if existing is None:
+        raise CoreError("delivery_not_found", "Заявка не найдена", 404, details={"order_id": order_id})
+    if existing["loader_id"] != loader_id:
+        raise CoreError("forbidden", "Заявка назначена другому грузчику", 403)
+    raise CoreError(
+        "invalid_delivery_state",
+        f"Операция недоступна для статуса '{existing['status']}' (ожидается '{expected_status}')",
+        409,
+        details={"status": existing["status"], "expected": expected_status},
+    )
+
+
+def start_delivery(
+    conn: Connection,
+    *,
+    order_id: int,
+    loader_id: int,
+    idempotency_key: str,
+    repo: DeliveryRepository | None = None,
+) -> DeliveryTransitionResponse:
+    if not idempotency_key or not idempotency_key.strip():
+        raise CoreError("missing_idempotency_key", "Idempotency-Key header is required", 400)
+
+    repository = repo or DeliveryRepository()
+    scoped_key = hashlib.sha256(f"delivery.start:{loader_id}:{idempotency_key}".encode("utf-8")).hexdigest()
+    request_hash = hashlib.sha256(
+        json.dumps({"order_id": order_id, "loader_id": loader_id}, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    lock = int.from_bytes(bytes.fromhex(scoped_key[:16]), "big", signed=True)
+
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
+        require_ready_role(conn, loader_id, "loader")
+
+        existing = repository.get_idempotency(conn, scoped_key)
+        if existing is not None:
+            if existing["request_hash"] != request_hash:
+                raise CoreError("idempotency_conflict", "Idempotency-Key already used with different payload", 409)
+            cached = dict(existing["response_body"])
+            cached["idempotent_replay"] = True
+            return DeliveryTransitionResponse.model_validate(cached)
+
+        order_row = repository.start_order(conn, order_id=order_id, loader_id=loader_id)
+        if order_row is None:
+            _check_order_transition_error(conn, repository, order_id, loader_id, "taken")
+
+        outbox_id = repository.insert_outbox(
+            conn,
+            event_type="delivery.started",
+            aggregate_type="delivery_order",
+            aggregate_id=str(order_row["id"]),
+            payload={
+                "order_id": order_row["id"],
+                "buyer_id": order_row["buyer_id"],
+                "loader_id": order_row["loader_id"],
+            },
+        )
+        response = DeliveryTransitionResponse(
+            order=DeliveryOrderDTO.model_validate(order_row),
+            outbox_event_id=outbox_id,
+            idempotent_replay=False,
+        )
+        repository.save_idempotency(
+            conn,
+            idempotency_key=scoped_key,
+            operation="start_delivery",
+            request_hash=request_hash,
+            status_code=200,
+            response_body=response.model_dump(mode="json"),
+        )
+        return response
+
+
+def complete_delivery(
+    conn: Connection,
+    *,
+    order_id: int,
+    loader_id: int,
+    photo_done: str,
+    comment_done: str | None,
+    idempotency_key: str,
+    repo: DeliveryRepository | None = None,
+) -> DeliveryTransitionResponse:
+    if not idempotency_key or not idempotency_key.strip():
+        raise CoreError("missing_idempotency_key", "Idempotency-Key header is required", 400)
+
+    repository = repo or DeliveryRepository()
+    scoped_key = hashlib.sha256(f"delivery.complete:{loader_id}:{idempotency_key}".encode("utf-8")).hexdigest()
+    request_hash = hashlib.sha256(
+        json.dumps(
+            {
+                "order_id": order_id,
+                "loader_id": loader_id,
+                "photo_done": photo_done,
+                "comment_done": comment_done,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()
+    lock = int.from_bytes(bytes.fromhex(scoped_key[:16]), "big", signed=True)
+
+    with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
+        require_ready_role(conn, loader_id, "loader")
+
+        existing = repository.get_idempotency(conn, scoped_key)
+        if existing is not None:
+            if existing["request_hash"] != request_hash:
+                raise CoreError("idempotency_conflict", "Idempotency-Key already used with different payload", 409)
+            cached = dict(existing["response_body"])
+            cached["idempotent_replay"] = True
+            return DeliveryTransitionResponse.model_validate(cached)
+
+        order_row = repository.complete_order(
+            conn,
+            order_id=order_id,
+            loader_id=loader_id,
+            photo_done=photo_done,
+            comment_done=comment_done,
+        )
+        if order_row is None:
+            _check_order_transition_error(conn, repository, order_id, loader_id, "in_progress")
+
+        outbox_id = repository.insert_outbox(
+            conn,
+            event_type="delivery.completed",
+            aggregate_type="delivery_order",
+            aggregate_id=str(order_row["id"]),
+            payload={
+                "order_id": order_row["id"],
+                "buyer_id": order_row["buyer_id"],
+                "loader_id": order_row["loader_id"],
+                "photo_done": photo_done,
+                "comment_done": comment_done,
+            },
+        )
+        response = DeliveryTransitionResponse(
+            order=DeliveryOrderDTO.model_validate(order_row),
+            outbox_event_id=outbox_id,
+            idempotent_replay=False,
+        )
+        repository.save_idempotency(
+            conn,
+            idempotency_key=scoped_key,
+            operation="complete_delivery",
+            request_hash=request_hash,
+            status_code=200,
+            response_body=response.model_dump(mode="json"),
+        )
+        return response

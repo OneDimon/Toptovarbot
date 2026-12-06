@@ -2,10 +2,24 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
-from core.delivery.operations import create_delivery, get_buyer_delivery, list_buyer_deliveries, take_delivery
+from core.delivery.operations import (
+    complete_delivery,
+    create_delivery,
+    get_buyer_delivery,
+    list_buyer_deliveries,
+    list_loader_deliveries,
+    list_open_deliveries_for_loader,
+    start_delivery,
+    take_delivery,
+)
 from core.users.roles import require_ready_role
 from core.delivery.schemas import (
-    CreateDeliveryRequest, DeliveryOrderDTO, TakeDeliveryRequest, TakeDeliveryResponse,
+    CompleteDeliveryRequest,
+    CreateDeliveryRequest,
+    DeliveryOrderDTO,
+    DeliveryTransitionResponse,
+    TakeDeliveryRequest,
+    TakeDeliveryResponse,
 )
 
 public_router = APIRouter(prefix="/api/v1/deliveries", tags=["delivery"])
@@ -50,6 +64,27 @@ def public_list_deliveries(
         return list_buyer_deliveries(conn, session.user_id)
 
 
+@public_router.get("/loader/open", response_model=list[DeliveryOrderDTO])
+def public_list_loader_open_deliveries(
+    request: Request,
+    only_matching: bool = False,
+    session: SessionUser = Depends(get_current_session),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_open_deliveries_for_loader(
+            conn, session.user_id, only_matching=only_matching
+        )
+
+
+@public_router.get("/loader/mine", response_model=list[DeliveryOrderDTO])
+def public_list_loader_mine(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_loader_deliveries(conn, session.user_id)
+
+
 @public_router.get("/{order_id}")
 def public_get_delivery(
     order_id: int, request: Request, session: SessionUser = Depends(get_current_session),
@@ -78,6 +113,49 @@ def public_take_delivery(
         )
 
 
+@public_router.post(
+    "/{order_id}/start",
+    response_model=DeliveryTransitionResponse,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_start_delivery(
+    order_id: int,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> DeliveryTransitionResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return start_delivery(
+            conn,
+            order_id=order_id,
+            loader_id=session.user_id,
+            idempotency_key=idempotency_key,
+        )
+
+
+@public_router.post(
+    "/{order_id}/complete",
+    response_model=DeliveryTransitionResponse,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_complete_delivery(
+    order_id: int,
+    payload: CompleteDeliveryRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> DeliveryTransitionResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return complete_delivery(
+            conn,
+            order_id=order_id,
+            loader_id=session.user_id,
+            photo_done=payload.photo_done,
+            comment_done=payload.comment_done,
+            idempotency_key=idempotency_key,
+        )
+
+
 @router.post("/orders", status_code=201)
 def bot_create_delivery(
     payload: CreateDeliveryRequest,
@@ -98,3 +176,57 @@ def bot_list_deliveries(
     with request.app.state.db_pool.connection() as conn:
         require_ready_role(conn, buyer_id, "buyer")
         return list_buyer_deliveries(conn, buyer_id)
+
+
+@router.get("/loader/open", response_model=list[DeliveryOrderDTO])
+def bot_list_loader_open_deliveries(
+    request: Request,
+    only_matching: bool = False,
+    loader_id: int = Header(alias="X-TT-Acting-User", gt=0),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_open_deliveries_for_loader(conn, loader_id, only_matching=only_matching)
+
+
+@router.get("/loader/mine", response_model=list[DeliveryOrderDTO])
+def bot_list_loader_mine(
+    request: Request,
+    loader_id: int = Header(alias="X-TT-Acting-User", gt=0),
+) -> list[DeliveryOrderDTO]:
+    with request.app.state.db_pool.connection() as conn:
+        return list_loader_deliveries(conn, loader_id)
+
+
+@router.post("/{order_id}/start", response_model=DeliveryTransitionResponse)
+def bot_start_delivery(
+    order_id: int,
+    request: Request,
+    loader_id: int = Header(alias="X-TT-Acting-User", gt=0),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> DeliveryTransitionResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return start_delivery(
+            conn,
+            order_id=order_id,
+            loader_id=loader_id,
+            idempotency_key=idempotency_key,
+        )
+
+
+@router.post("/{order_id}/complete", response_model=DeliveryTransitionResponse)
+def bot_complete_delivery(
+    order_id: int,
+    payload: CompleteDeliveryRequest,
+    request: Request,
+    loader_id: int = Header(alias="X-TT-Acting-User", gt=0),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> DeliveryTransitionResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return complete_delivery(
+            conn,
+            order_id=order_id,
+            loader_id=loader_id,
+            photo_done=payload.photo_done,
+            comment_done=payload.comment_done,
+            idempotency_key=idempotency_key,
+        )

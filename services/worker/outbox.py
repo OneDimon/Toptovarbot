@@ -76,6 +76,10 @@ class OutboxWorker:
         event_type = event.get("event_type")
         if event_type == "delivery.taken":
             return self._deliver_delivery_taken(event)
+        if event_type == "delivery.started":
+            return self._deliver_delivery_started(event)
+        if event_type == "delivery.completed":
+            return self._deliver_delivery_completed(event)
         if event_type != "product.published":
             return "unhandled", f"Unhandled event_type: {event_type}"
 
@@ -154,6 +158,70 @@ class OutboxWorker:
         except httpx.HTTPError as exc:
             return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
 
+    def _deliver_delivery_started(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        payload = event.get("payload") or {}
+        buyer_id = payload.get("buyer_id")
+        order_id = payload.get("order_id")
+        if not buyer_id:
+            return "failed", "Missing buyer_id in delivery.started payload"
+        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.post(
+                    f"{tg_base}/sendMessage",
+                    json={
+                        "chat_id": buyer_id,
+                        "text": f"🚚 Грузчик начал отгрузку по вашей заявке #{order_id}!",
+                    },
+                )
+                if resp.status_code >= 500:
+                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
+                if resp.status_code >= 400:
+                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
+                if not resp.json().get("ok"):
+                    return "failed", "Telegram API returned ok=false"
+                return "published", None
+        except httpx.HTTPError as exc:
+            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+
+    def _deliver_delivery_completed(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        payload = event.get("payload") or {}
+        buyer_id = payload.get("buyer_id")
+        order_id = payload.get("order_id")
+        photo_done = str(payload.get("photo_done") or "").strip()
+        comment_done = str(payload.get("comment_done") or "").strip()
+        if not buyer_id:
+            return "failed", "Missing buyer_id in delivery.completed payload"
+        caption = f"🎉 Ваша заявка #{order_id} выполнена!"
+        if comment_done:
+            caption += f"\nКомментарий грузчика: {comment_done}"
+        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                if photo_done:
+                    resp = client.post(
+                        f"{tg_base}/sendPhoto",
+                        json={"chat_id": buyer_id, "photo": photo_done, "caption": caption},
+                    )
+                else:
+                    resp = client.post(
+                        f"{tg_base}/sendMessage",
+                        json={"chat_id": buyer_id, "text": caption},
+                    )
+                if resp.status_code >= 500:
+                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
+                if resp.status_code >= 400:
+                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
+                if not resp.json().get("ok"):
+                    return "failed", "Telegram API returned ok=false"
+                return "published", None
+        except httpx.HTTPError as exc:
+            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+
     def _deliver_delivery_taken(self, event: dict[str, Any]) -> tuple[str, str | None]:
         if not self.bot_token or not self.bot_token.strip():
             return "failed", "BOT_TOKEN is not configured"
@@ -172,6 +240,70 @@ class OutboxWorker:
                         "text": f"Вашу заявку на отгрузку #{order_id} взял грузчик.",
                     },
                 )
+                if resp.status_code >= 500:
+                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
+                if resp.status_code >= 400:
+                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
+                if not resp.json().get("ok"):
+                    return "failed", "Telegram API returned ok=false"
+                return "published", None
+        except httpx.HTTPError as exc:
+            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+
+    def _deliver_delivery_started(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        payload = event.get("payload") or {}
+        buyer_id = payload.get("buyer_id")
+        order_id = payload.get("order_id")
+        if not buyer_id:
+            return "failed", "Missing buyer_id in delivery.started payload"
+        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.post(
+                    f"{tg_base}/sendMessage",
+                    json={
+                        "chat_id": buyer_id,
+                        "text": f"🚚 Грузчик начал отгрузку по вашей заявке #{order_id}!",
+                    },
+                )
+                if resp.status_code >= 500:
+                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
+                if resp.status_code >= 400:
+                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
+                if not resp.json().get("ok"):
+                    return "failed", "Telegram API returned ok=false"
+                return "published", None
+        except httpx.HTTPError as exc:
+            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+
+    def _deliver_delivery_completed(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        payload = event.get("payload") or {}
+        buyer_id = payload.get("buyer_id")
+        order_id = payload.get("order_id")
+        photo_done = str(payload.get("photo_done") or "").strip()
+        comment_done = str(payload.get("comment_done") or "").strip()
+        if not buyer_id:
+            return "failed", "Missing buyer_id in delivery.completed payload"
+        caption = f"🎉 Ваша заявка #{order_id} выполнена!"
+        if comment_done:
+            caption += f"\nКомментарий грузчика: {comment_done}"
+        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                if photo_done:
+                    resp = client.post(
+                        f"{tg_base}/sendPhoto",
+                        json={"chat_id": buyer_id, "photo": photo_done, "caption": caption},
+                    )
+                else:
+                    resp = client.post(
+                        f"{tg_base}/sendMessage",
+                        json={"chat_id": buyer_id, "text": caption},
+                    )
                 if resp.status_code >= 500:
                     return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
                 if resp.status_code >= 400:

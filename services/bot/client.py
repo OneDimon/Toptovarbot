@@ -76,3 +76,60 @@ class CoreClient:
             )
             response.raise_for_status()
             return response.json()
+
+    async def list_loader_open_deliveries(
+        self, loader_id: int, only_matching: bool = False
+    ) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(
+                f"{self.base_url}/internal/v1/delivery/loader/open",
+                params={"only_matching": str(only_matching).lower()},
+                headers=self._headers(loader_id),
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def list_loader_deliveries(self, loader_id: int) -> list[dict[str, Any]]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.get(
+                f"{self.base_url}/internal/v1/delivery/loader/mine",
+                headers=self._headers(loader_id),
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def take_delivery(self, loader_id: int, order_id: int, key: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/delivery/take",
+                headers={**self._headers(loader_id), "Idempotency-Key": key},
+                json={"order_id": order_id, "loader_id": loader_id},
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def start_delivery(self, loader_id: int, order_id: int, key: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/delivery/{order_id}/start",
+                headers={**self._headers(loader_id), "Idempotency-Key": key},
+            )
+            response.raise_for_status()
+            return response.json()
+
+    async def complete_delivery(
+        self,
+        loader_id: int,
+        order_id: int,
+        photo_done: str,
+        comment_done: str | None,
+        key: str,
+    ) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            response = await client.post(
+                f"{self.base_url}/internal/v1/delivery/{order_id}/complete",
+                headers={**self._headers(loader_id), "Idempotency-Key": key},
+                json={"photo_done": photo_done, "comment_done": comment_done},
+            )
+            response.raise_for_status()
+            return response.json()

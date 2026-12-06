@@ -4,6 +4,7 @@ import { clearSession, fetchSession, signInWithTelegram } from '../shared/sessio
 import { getRoleSettings } from '../shared/roleSettings'
 
 import BuyerDeliveriesView from '../features/delivery/BuyerDeliveriesView.vue'
+import LoaderDeliveriesView from '../features/loader/LoaderDeliveriesView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import OnboardingView from '../views/OnboardingView.vue'
@@ -69,6 +70,12 @@ const routes = [
     name: 'BuyerDeliveries',
     component: BuyerDeliveriesView,
     meta: { requiresAuth: true, requiredRole: 'buyer' }
+  },
+  {
+    path: '/loader/deliveries',
+    name: 'LoaderDeliveries',
+    component: LoaderDeliveriesView,
+    meta: { requiresAuth: true, requiredRole: 'loader' }
   },
   ...catalogRoutes,
   ...publicationRoutes,

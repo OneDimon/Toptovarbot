@@ -35,9 +35,6 @@
               :to="action.to"
               class="tt-button tt-button--primary"
             >{{ action.label }}</router-link>
-            <a v-if="role.id === 'loader'" :href="botUrl" class="tt-button tt-button--primary">
-              Заявки грузчика в Telegram
-            </a>
           </template>
           <router-link
             :to="{ name: 'Profile', query: { role: role.id } }"
@@ -68,7 +65,9 @@ const actions = {
     { to: '/publish', label: 'Опубликовать товар' },
     { to: '/seller/requests', label: 'Входящие запросы' }
   ],
-  loader: []
+  loader: [
+    { to: '/loader/deliveries', label: 'Очередь и заказы' }
+  ]
 }
 
 const summaryByRole = {
