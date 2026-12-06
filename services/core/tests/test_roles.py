@@ -116,7 +116,7 @@ def test_role_settings_are_independent_and_rechecked(role_client):
     # Ветка «ТЯК Москва»: требует building, floar, lines
     tyak_partial = client.put(loader_url, json={"name_of_place": "ТЯК Москва", "sector": ""}, headers=headers)
     assert tyak_partial.status_code == 200
-    assert tyak_partial.json()["loader"]["missing"] == ["building"]
+    assert tyak_partial.json()["loader"]["missing"] == ["building", "floar", "lines"]
 
     seller_url = "/api/v1/seller"
     location = {"name_of_place": "р-к Садовод", "address": "Садовод"}
