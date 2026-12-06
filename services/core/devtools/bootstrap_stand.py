@@ -4,8 +4,12 @@ from pathlib import Path
 
 import psycopg
 
-from core.devtools.seed_qa import main as seed_qa_main
 from core.migrate import apply_migrations, resolve_conninfo
+
+try:
+    from core.devtools.seed_qa import main as seed_qa_main
+except ImportError:
+    seed_qa_main = None
 
 
 def load_categories(conninfo: str, json_path: Path) -> int:
@@ -48,7 +52,7 @@ def main() -> None:
         inserted = load_categories(conninfo, cat_path)
         print(f"Categories inserted: {inserted}")
 
-    if not args.skip_seed:
+    if not args.skip_seed and seed_qa_main is not None:
         import sys
 
         old_argv = sys.argv
