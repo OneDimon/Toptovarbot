@@ -186,6 +186,11 @@ def block1_graphs(conn: psycopg.Connection, groups: dict[str, list[int]]) -> Non
 
 def block2_engines_comparison(conn: psycopg.Connection) -> None:
     print("\n=== BLOCK 2: ORACLE vs RankCalculator vs Legacy BonusSystem ===")
+    import sys
+    import types
+    if "aiogram" not in sys.modules:
+        sys.modules["aiogram"] = types.ModuleType("aiogram")
+        sys.modules["aiogram"].types = types.SimpleNamespace(Message=object, CallbackQuery=object)
     from modules.rank_calculator import RankCalculator
 
     # Controlled fixture: Director with only ASSISTANT child (triggers UnboundLocalError in RankCalculator)
