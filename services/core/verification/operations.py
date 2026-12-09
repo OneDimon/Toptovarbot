@@ -185,16 +185,6 @@ def take_verification_task(
         conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
         require_ready_role(conn, verifier_id, "loader")
 
-        conn.execute(
-            """
-            UPDATE verification_tasks
-            SET status = 'expired'
-            WHERE seller_id = %s
-              AND status IN ('pending', 'taken')
-              AND expires_at <= CURRENT_TIMESTAMP
-            """,
-            (seller_id,),
-        )
         existing = conn.execute(
             "SELECT request_hash, response_body FROM core_idempotency WHERE idempotency_key = %s FOR UPDATE",
             (scoped_key,),
@@ -257,16 +247,6 @@ def submit_verification_result(
         conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (lock,))
         require_ready_role(conn, verifier_id, "loader")
 
-        conn.execute(
-            """
-            UPDATE verification_tasks
-            SET status = 'expired'
-            WHERE seller_id = %s
-              AND status IN ('pending', 'taken')
-              AND expires_at <= CURRENT_TIMESTAMP
-            """,
-            (seller_id,),
-        )
         existing = conn.execute(
             "SELECT request_hash, response_body FROM core_idempotency WHERE idempotency_key = %s FOR UPDATE",
             (scoped_key,),

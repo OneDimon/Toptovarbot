@@ -110,9 +110,9 @@ def test_request_verification_expires_stale_pending_row() -> None:
     with psycopg.connect(dsn, row_factory=dict_row) as conn:
         conn.execute(
             """
-            INSERT INTO users (user_id, name, offerta, tfone, city, rights)
-            VALUES (%s, 'StaleVerSeller', TRUE, '+79990001122', 'Москва', 'user')
-            ON CONFLICT (user_id) DO NOTHING
+            INSERT INTO users (user_id, name, offerta, tfone, city, rights, organization)
+            VALUES (%s, 'StaleVerSeller', TRUE, '+79990001122', 'Москва', 'user', 'ООО Тест')
+            ON CONFLICT (user_id) DO UPDATE SET organization = EXCLUDED.organization
             """,
             (seller_id,),
         )
