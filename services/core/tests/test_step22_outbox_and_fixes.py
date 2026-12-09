@@ -124,7 +124,7 @@ def test_request_verification_expires_stale_pending_row() -> None:
             (seller_id,),
         )
         conn.execute(
-            "INSERT INTO contacts (user_id, contacts, contacts_type) VALUES (%s, '@s1', 'telegram'), (%s, '@s2', 'vk')",
+            "INSERT INTO contacts (user_id, contacts, contacts_type) VALUES (%s, '@s1', 'telegram'), (%s, '+79991234567', 'whatsapp_link')",
             (seller_id, seller_id),
         )
         past = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(tzinfo=None)
