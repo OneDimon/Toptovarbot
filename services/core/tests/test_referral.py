@@ -43,9 +43,9 @@ def _seed_user(conn: psycopg.Connection, user_id: int, name: str, rights: str = 
 
 def _seed_rank_config(conn: psycopg.Connection) -> None:
     rows = [
-        ("ASSISTANT", 0, 0, 0, 0, 0, 0, 0, 1),
-        ("STAR_1", 100, 10, 50, 5, 5, 10, 20, 2),
-        ("STAR_2", 300, 20, 150, 10, 5, 15, 30, 3),
+        ("ASSISTANT", 0, 0, 0, 0, 0, 0, 0, 0),
+        ("STAR_1", 100, 10, 50, 5, 5, 10, 20, 1),
+        ("STAR_2", 300, 20, 150, 10, 5, 15, 30, 2),
     ]
     for row in rows:
         conn.execute(
