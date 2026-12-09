@@ -165,10 +165,10 @@ def test_verification_lifecycle_bonus_and_expiration(monkeypatch):
         assert sub.json()["task"]["status"] == "confirmed"
         assert sub.json()["bonus_awarded"] == 5
 
-        with psycopg.connect(dsn) as conn:
-            bal = conn.execute("SELECT coins_balance FROM coins_wallet WHERE user_id = %s", (winner,)).fetchone()[0]
+        with psycopg.connect(dsn, row_factory=dict_row) as conn:
+            bal = conn.execute("SELECT coins_balance FROM coins_wallet WHERE user_id = %s", (winner,)).fetchone()["coins_balance"]
             assert float(bal) == 5.0
-            verified = conn.execute("SELECT verified FROM location WHERE user_id = %s", (seller_ok,)).fetchone()[0]
+            verified = conn.execute("SELECT verified FROM location WHERE user_id = %s", (seller_ok,)).fetchone()["verified"]
             assert verified is True
 
             # Управляемое время: +72ч и +24ч
