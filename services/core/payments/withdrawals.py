@@ -364,6 +364,24 @@ def resolve_withdrawal_request(
             """,
             (target_status, comment, request_id),
         )
+        conn.execute(
+            """
+            UPDATE coin_transactions
+            SET status = %s,
+                completed_at = NOW()
+            WHERE id = (
+                SELECT id
+                FROM coin_transactions
+                WHERE user_id = %s
+                  AND type = 'withdrawal'
+                  AND status = 'pending'
+                  AND coins_amount = %s
+                ORDER BY id DESC
+                LIMIT 1
+            )
+            """,
+            (target_status, int(req["user_id"]), -Decimal(req["coins_amount"])),
+        )
 
         if decision == "reject":
             uid = int(req["user_id"])

@@ -19,6 +19,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import { apiClient, normalizeApiError } from '../../shared/api/client';
 
 const route = useRoute();
 const category = ref('');
@@ -34,16 +35,11 @@ onMounted(async () => {
   loading.value = true;
   error.value = '';
   try {
-    const params = new URLSearchParams({ link });
-    const res = await fetch(`/api/v1/catalog/contacts?${params.toString()}`);
-    if (!res.ok) {
-      throw new Error(`Ошибка загрузки контактов (${res.status})`);
-    }
-    const data = await res.json();
+    const { data } = await apiClient.get('/api/v1/catalog/contacts', { params: { link } });
     category.value = data.category || '';
     sellers.value = data.sellers || [];
   } catch (err) {
-    error.value = err.message || 'Не удалось загрузить контакты';
+    error.value = normalizeApiError(err).message || 'Не удалось загрузить контакты';
   } finally {
     loading.value = false;
   }

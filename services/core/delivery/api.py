@@ -1,4 +1,9 @@
+import os
+from pathlib import Path
+from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, UploadFile
+from fastapi.responses import FileResponse
+from core.errors import CoreError
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
@@ -86,6 +91,25 @@ async def public_upload_delivery_photo(
             namespace="delivery",
         )
     return {"photo_url": f"/api/v1/deliveries/photos/{media['id']}"}
+
+
+@public_router.get("/photos/{media_id}", response_class=FileResponse)
+def public_get_delivery_photo(
+    media_id: UUID,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> FileResponse:
+    with request.app.state.db_pool.connection() as conn:
+        media = conn.execute(
+            "SELECT storage_key, content_type FROM core_media WHERE id = %s AND starts_with(storage_key, 'delivery/')",
+            (media_id,),
+        ).fetchone()
+    if not media:
+        raise CoreError("photo_not_found", "Фото не найдено", 404)
+    path = Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media")) / media["storage_key"]
+    if not path.is_file():
+        raise CoreError("photo_not_found", "Фото не найдено", 404)
+    return FileResponse(path, media_type=media["content_type"], headers={"Cache-Control": "private, no-store"})
 
 
 @public_router.get("/loader/open", response_model=list[DeliveryOrderDTO])

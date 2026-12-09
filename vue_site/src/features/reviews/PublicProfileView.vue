@@ -95,15 +95,25 @@ async function loadAll() {
   }
 }
 
-function setRole(nextRole) {
+async function setRole(nextRole) {
   role.value = nextRole
   page.value = 1
-  loadReviews()
+  error.value = ''
+  try {
+    await loadReviews()
+  } catch (err) {
+    error.value = err.normalized?.message || 'Не удалось загрузить отзывы.'
+  }
 }
 
-function goPage(nextPage) {
+async function goPage(nextPage) {
   page.value = nextPage
-  loadReviews()
+  error.value = ''
+  try {
+    await loadReviews()
+  } catch (err) {
+    error.value = err.normalized?.message || 'Не удалось загрузить отзывы.'
+  }
 }
 
 onMounted(loadAll)

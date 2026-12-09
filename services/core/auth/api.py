@@ -168,15 +168,23 @@ def poll_bot_login(
             return BotLoginStatusResponse(status="expired")
 
         if status == "confirmed" and row["used_at"] is None and row["user_id"] is not None:
-            user_id = int(row["user_id"])
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE core_bot_login_requests
+                    SET used_at = NOW()
+                    WHERE id = %s AND status = 'confirmed' AND used_at IS NULL
+                    RETURNING user_id
+                    """,
+                    (row["id"],),
+                )
+                claimed = cur.fetchone()
+            if not claimed:
+                return BotLoginStatusResponse(status="confirmed")
+            user_id = int(claimed["user_id"])
             ensure_user_exists(conn, user_id=user_id)
             profile = get_user_profile(conn, user_id)
             session_token, csrf_token = create_session(conn, user_id=user_id, role=profile.role)
-            with conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE core_bot_login_requests SET used_at = NOW() WHERE id = %s",
-                    (row["id"],),
-                )
             set_auth_cookies(response, session_token, csrf_token)
             return BotLoginStatusResponse(status="confirmed")
 

@@ -1,6 +1,6 @@
 <template>
   <div class="tt-state tt-state--empty">
-    <p class="tt-state__title">{{ title }}</p>
+    <p class="tt-state__title">{{ message || title }}</p>
     <p v-if="description" class="tt-state__desc">{{ description }}</p>
     <slot />
   </div>
@@ -13,6 +13,10 @@ export default {
     title: {
       type: String,
       default: 'Ничего не найдено'
+    },
+    message: {
+      type: String,
+      default: ''
     },
     description: {
       type: String,

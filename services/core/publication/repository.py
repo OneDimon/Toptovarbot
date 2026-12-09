@@ -203,6 +203,7 @@ class PublicationRepository:
                     FROM core_outbox
                     WHERE status = 'pending'
                       AND available_at <= NOW()
+                      AND aggregate_type <> 'survey'
                     ORDER BY id ASC
                     LIMIT %s
                     FOR UPDATE SKIP LOCKED
@@ -271,7 +272,7 @@ class PublicationRepository:
 
             if event_row["aggregate_type"] == "product":
                 product_id = int(event_row["aggregate_id"])
-                if status == "published":
+                if event_row["status"] == "done":
                     cur.execute(
                         """
                         UPDATE product
@@ -282,7 +283,7 @@ class PublicationRepository:
                         """,
                         (product_id,),
                     )
-                elif status == "pending":
+                elif event_row["status"] == "pending":
                     cur.execute(
                         """
                         UPDATE product

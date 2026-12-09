@@ -243,6 +243,9 @@ function showLocation(savedLocation) {
     photo: savedLocation.photo || '',
     photo_media_id: savedLocation.photo_media_id || null,
   });
+  const preset = resolveLocationPreset(savedLocation.name_of_place || '');
+  selectedPreset.value = preset.preset;
+  customPlaceName.value = preset.customPlaceName;
 }
 
 async function saveOrganization() {

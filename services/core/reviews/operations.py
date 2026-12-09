@@ -130,12 +130,17 @@ def get_public_profile(
         raise CoreError("user_not_found", "Пользователь не найден", 404)
     cache = repository.get_rating_cache(conn, target_user_id)
     rating = RatingSummaryDTO.model_validate(cache) if cache else RatingSummaryDTO()
+    ver_row = conn.execute(
+        "SELECT COALESCE(BOOL_OR(verified), FALSE) AS is_verified FROM location WHERE user_id = %s",
+        (target_user_id,),
+    ).fetchone()
+    is_verified = bool(ver_row["is_verified"]) if ver_row else False
     return PublicProfileDTO(
         user_id=int(user["user_id"]),
         name=user.get("name"),
         city=user.get("city"),
         organization=user.get("organization"),
-        is_verified_seller=False,
+        is_verified_seller=is_verified,
         rating=rating,
     )
 
