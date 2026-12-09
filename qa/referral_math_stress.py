@@ -23,6 +23,7 @@ from psycopg.rows import dict_row
 
 from core.payments.stub import StubPaymentService
 from core.payments.withdrawals import create_withdrawal_request, resolve_withdrawal_request
+from core.referral.monthly import run_monthly_referral_calculation
 from core.referral.operations import get_referral_summary, get_referral_tree
 from core.subscription.operations import purchase_subscription
 from core.subscription.schemas import PurchaseSubscriptionRequest
@@ -260,8 +261,23 @@ def block3_4_5_simulation(conn: psycopg.Connection) -> None:
     root_ref = conn.execute("SELECT points, group_points, sop FROM referral WHERE user_id = %s", (u_root,)).fetchone()
     mid_ref = conn.execute("SELECT points, group_points, sop FROM referral WHERE user_id = %s", (u_mid,)).fetchone()
     print(f"After leaf(lvl3) bought 20-coin sub: mid.sop={mid_ref['sop']} (expected 20), root.sop={root_ref['sop']} (expected 20)")
-    if (root_ref["sop"] or 0) == 0:
-        print("[BUG CONFIRMED] Core purchase_subscription propagates group_points/sop only 1 level up, missing root!")
+    assert mid_ref["sop"] == 20 and root_ref["sop"] == 20, f"Upline propagation failed: mid={mid_ref}, root={root_ref}"
+
+    # 6-month rollover simulation using Core run_monthly_referral_calculation
+    for m in range(1, 7):
+        period = f"2026-stress-m{m}"
+        res_m = run_monthly_referral_calculation(conn, period_key=period)
+        assert res_m["idempotent_replay"] is False
+        # Double-run idempotency check
+        res_dup = run_monthly_referral_calculation(conn, period_key=period)
+        assert res_dup["idempotent_replay"] is True
+        # Verify POINTS/GROUP_POINTS/SOP reset to 0
+        non_zero = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM referral WHERE user_id BETWEEN %s AND %s AND (points <> 0 OR group_points <> 0 OR sop <> 0)",
+            (UID_MIN, UID_MAX),
+        ).fetchone()["cnt"]
+        assert non_zero == 0, f"Found {non_zero} non-zero volume rows after {period}"
+    print("6-month rollover + double-run idempotency + SOP=0 reset: PASS")
 
     # Concurrent withdrawal + subscription test
     def _wd():

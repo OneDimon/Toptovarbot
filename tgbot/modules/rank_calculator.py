@@ -122,6 +122,7 @@ class RankCalculator:
             return 0
 
         max_child_go_pct = 0.0
+        max_child_go = 0
         for child in children:
             child_rank = child[7] or "ASSISTANT"
             if child_rank in rank_map:

@@ -41,7 +41,7 @@ async def setup_all_schedulers(scheduler: AsyncIOScheduler, bot: Bot):
     from modules.rank_calculator import RankCalculator
     calculator = RankCalculator()
     scheduler.add_job(
-        calculator.run_monthly_calculation,
+        lambda: run_with_advisory_lock(900001, calculator.run_monthly_calculation),
         trigger="cron", day=15, hour=0, minute=1,
         id="monthly_rank_calculation", replace_existing=True,
     )

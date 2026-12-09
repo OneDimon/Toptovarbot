@@ -213,25 +213,32 @@ def purchase_subscription(
             pts = int(price)
             conn.execute(
                 """
-                UPDATE referral
-                SET points = COALESCE(points, 0) + %s,
-                    group_points = COALESCE(group_points, 0) + %s,
-                    sop = COALESCE(sop, 0) + %s
-                WHERE user_id = %s
+                WITH RECURSIVE upline AS (
+                    SELECT user_id, referrer_id, ARRAY[user_id]::bigint[] AS path, 0 AS depth
+                    FROM referral
+                    WHERE user_id = %s
+
+                    UNION ALL
+
+                    SELECT r.user_id, r.referrer_id, u.path || r.user_id, u.depth + 1
+                    FROM referral r
+                    JOIN upline u ON r.user_id = u.referrer_id
+                    WHERE u.referrer_id IS NOT NULL
+                      AND r.user_id <> u.user_id
+                      AND NOT (r.user_id = ANY(u.path))
+                      AND u.depth < 100
+                )
+                UPDATE referral r
+                SET points = CASE WHEN r.user_id = %s THEN COALESCE(r.points, 0) + %s ELSE COALESCE(r.points, 0) END,
+                    group_points = COALESCE(r.group_points, 0) + %s,
+                    sop = COALESCE(r.sop, 0) + %s
+                FROM upline u
+                WHERE r.user_id = u.user_id
                 """,
-                (pts, pts, pts, user_id),
+                (user_id, user_id, pts, pts, pts),
             )
             sponsor_id = ref_row.get("referrer_id")
             if sponsor_id is not None and int(sponsor_id) != user_id:
-                conn.execute(
-                    """
-                    UPDATE referral
-                    SET group_points = COALESCE(group_points, 0) + %s,
-                        sop = COALESCE(sop, 0) + %s
-                    WHERE user_id = %s
-                    """,
-                    (pts, pts, int(sponsor_id)),
-                )
                 conn.execute(
                     """
                     INSERT INTO core_outbox (event_type, aggregate_type, aggregate_id, payload)
