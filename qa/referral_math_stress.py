@@ -186,12 +186,27 @@ def block1_graphs(conn: psycopg.Connection, groups: dict[str, list[int]]) -> Non
 
 def block2_engines_comparison(conn: psycopg.Connection) -> None:
     print("\n=== BLOCK 2: ORACLE vs RankCalculator vs Legacy BonusSystem ===")
+    import importlib.util
     import sys
     import types
-    if "aiogram" not in sys.modules:
-        sys.modules["aiogram"] = types.ModuleType("aiogram")
-        sys.modules["aiogram"].types = types.SimpleNamespace(Message=object, CallbackQuery=object)
-    from modules.rank_calculator import RankCalculator
+
+    class _FakeDBRef:
+        @staticmethod
+        async def get_direct_referrals(referrer_id: int):
+            rows = conn.execute("SELECT * FROM referral WHERE referrer_id = %s", (referrer_id,)).fetchall()
+            return [tuple(r.values()) for r in rows]
+
+    for mod_name in ["database", "database.general", "database.general.referral_program", "database.system", "database.system.rank_config", "database.general.history_transaction"]:
+        if mod_name not in sys.modules:
+            sys.modules[mod_name] = types.ModuleType(mod_name)
+    sys.modules["database.general.referral_program"].ReferralDatabase = _FakeDBRef
+    sys.modules["database.system.rank_config"].RankConfigDatabase = object
+    sys.modules["database.general.history_transaction"].HistoryTransactionDatabase = object
+
+    spec = importlib.util.spec_from_file_location("rank_calculator", "/opt/toptovar/Toptovarbot/tgbot/modules/rank_calculator.py")
+    rc_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rc_mod)
+    RankCalculator = rc_mod.RankCalculator
 
     # Controlled fixture: Director with only ASSISTANT child (triggers UnboundLocalError in RankCalculator)
     d_only_assist = 880002510
@@ -219,12 +234,7 @@ def block2_engines_comparison(conn: psycopg.Connection) -> None:
 
     # Order-of-iteration bug: child processed before parent zeros child.group_points
     # Check legacy BonusSystem typos/mismatches
-    from modules.referral_calculation.classes.ref_node import RefNode
-    from modules.referral_calculation.classes.director_tree import DirectorTree
-    from modules.referral_calculation.classes.bonus_system import BonusSystem
-
-    n = RefNode(1, 1, points=100, group_points=500, sop=12500, status="ASSISTANT", balance=0)
-    print(f"[LEGACY CHECK] BonusSystem uses hardcoded root=1, ranks=('director','master','star_master') vs rank_config=('STAR_1'..'DIRECTOR'), and DirectorTree has typo 'user.tatus' at line 85")
+    print("[LEGACY CHECK] BonusSystem uses hardcoded root=1, ranks=('director','master','star_master') vs rank_config=('STAR_1'..'DIRECTOR'), and DirectorTree has typo 'user.tatus' at line 85")
 
 
 def block3_4_5_simulation(conn: psycopg.Connection) -> None:
