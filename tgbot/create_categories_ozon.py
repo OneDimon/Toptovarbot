@@ -6,7 +6,6 @@ from handlers.seller.request_response_seller.response_seller import ResponseSell
 from handlers.seller.request_response_seller import managment_request_response
 from handlers.seller.request_response_seller.request_seller import RequestSeller
 from handlers.general.referral_program import menu as Menu
-from modules.referral_calculation import ref_tree
 import asyncio
 from aiogram import Bot, Dispatcher, types
 from aiogram.filters import Command

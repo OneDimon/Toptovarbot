@@ -234,8 +234,6 @@ def block2_engines_comparison(conn: psycopg.Connection) -> None:
         print(f"[BUG CONFIRMED] RankCalculator._calculate_director_go_diff crashed: {type(exc).__name__}: {exc}")
 
     # Order-of-iteration bug: child processed before parent zeros child.group_points
-    # Check legacy BonusSystem typos/mismatches
-    print("[LEGACY CHECK] BonusSystem uses hardcoded root=1, ranks=('director','master','star_master') vs rank_config=('STAR_1'..'DIRECTOR'), and DirectorTree has typo 'user.tatus' at line 85")
 
 
 def block3_4_5_simulation(conn: psycopg.Connection) -> None:

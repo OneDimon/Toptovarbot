@@ -14,10 +14,6 @@ from database.base import BaseDatabase  # noqa: E402
 from database.general.users import UsersDatabase  # noqa: E402
 from database.system.categories_product import CategoriesProductDatabase  # noqa: E402
 from database.system.system_info import SystemInfoDatabase  # noqa: E402
-from modules.referral_calculation.classes.creater_backup_referral import (  # noqa: E402
-    _validate_columns,
-    _validate_table,
-)
 
 
 def test_update_rowcount_zero_and_nonzero(monkeypatch):
@@ -77,7 +73,3 @@ def test_parameterized_queries_reject_sqli_string(monkeypatch):
 def test_whitelists_reject_invalid_identifiers():
     with pytest.raises(ValueError):
         asyncio.run(UsersDatabase.set_property(1, "user_id = 999 --", "x"))
-    with pytest.raises(ValueError):
-        _validate_table("users; DROP TABLE users")
-    with pytest.raises(ValueError):
-        _validate_columns(["user_id", "evil_col"])
