@@ -672,3 +672,163 @@ def test_tov035_buyer_survey_history_and_isolation(client: TestClient) -> None:
     history_other = client.get("/api/v1/surveys/my")
     assert history_other.status_code == 200
     assert history_other.json() == {"total": 0, "items": []}
+
+
+def test_tov035_survey_completion_notifications_and_enriched_results(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from psycopg.rows import dict_row
+    from services.worker.outbox import OutboxWorker
+
+    buyer_id = 990000000501
+    seller_id = 990000000502
+
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute("DELETE FROM user_notifications WHERE user_id IN (%s, %s)", (buyer_id, seller_id))
+        conn.execute("DELETE FROM location WHERE user_id = %s", (seller_id,))
+        conn.execute(
+            """
+            INSERT INTO users (user_id, city, tfone, offerta, organization, active_role, rights)
+            VALUES (%s, 'Москва', '+12025550123', TRUE, 'ООО Обогащённый Опт', 'seller', 'user')
+            ON CONFLICT (user_id) DO UPDATE SET
+                city = EXCLUDED.city,
+                tfone = EXCLUDED.tfone,
+                offerta = EXCLUDED.offerta,
+                organization = EXCLUDED.organization
+            """,
+            (seller_id,),
+        )
+        conn.execute(
+            """
+            INSERT INTO location (user_id, name_of_place, address, photo)
+            VALUES (%s, 'ТЦ Садовод', 'Линия 10, пав. 42', 'https://example.com/loc-sadovod.jpg')
+            """,
+            (seller_id,),
+        )
+
+    buyer_csrf = _login_buyer(client, buyer_id=buyer_id)
+    buyer_headers = {"X-TT-CSRF": buyer_csrf}
+    photo_url = _upload_survey_photo(client, buyer_headers)
+
+    created = client.post(
+        "/api/v1/surveys",
+        headers=buyer_headers,
+        json={
+            "product_name": "Товар Уведомления TOV-035",
+            "category_name": "Одежда",
+            "photo_url": photo_url,
+            "status": "active",
+            "seller_ids": [seller_id],
+        },
+    )
+    assert created.status_code == 200
+    survey = created.json()
+    survey_id = survey["id"]
+
+    # Продавец отвечает на запрос
+    seller_login = client.post(
+        "/api/v1/auth/telegram-webapp",
+        json={"init_data": build_init_data(user_id=seller_id, bot_token=BOT_TOKEN)},
+    )
+    assert seller_login.status_code == 200
+    seller_headers = {"X-TT-CSRF": seller_login.cookies["tt_csrf"]}
+    reqs = client.get("/api/v1/surveys/seller/requests", params={"status": "pending"}).json()
+    assert len(reqs) == 1
+    respond = client.post(
+        f"/api/v1/surveys/assignments/{reqs[0]['assignment_id']}/respond",
+        headers=seller_headers,
+        json={
+            "response_type": "in_stock",
+            "price": 2500,
+            "quantity": 10,
+        },
+    )
+    assert respond.status_code == 200
+
+    # POS: +15m -> промежуточные результаты + уведомление покупателю
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:15:00+00:00")
+    p15 = client.post("/internal/v1/surveys/outbox/process", headers=HEADERS)
+    assert p15.status_code == 200
+    p15_data = p15.json()
+    assert p15_data["processed_count"] == 1
+    ev15 = p15_data["events"][0]
+    assert ev15["event_type"] == "survey.intermediate_results"
+    assert ev15["buyer_id"] == buyer_id
+    assert ev15["answered_count"] == 1
+    assert ev15["total_assignments"] == 1
+
+    # POS: +30m -> итоговые результаты + уведомление покупателю
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:30:00+00:00")
+    p30 = client.post("/internal/v1/surveys/outbox/process", headers=HEADERS)
+    assert p30.status_code == 200
+    p30_data = p30.json()
+    assert p30_data["processed_count"] == 1
+    ev30 = p30_data["events"][0]
+    assert ev30["event_type"] == "survey.final_results"
+    assert ev30["buyer_id"] == buyer_id
+    assert ev30["answered_count"] == 1
+    assert ev30["total_assignments"] == 1
+
+    with psycopg.connect(_test_dsn(), row_factory=dict_row) as conn:
+        notifs = conn.execute(
+            """
+            SELECT category, severity, title, body, action_url, payload
+            FROM user_notifications
+            WHERE user_id = %s
+            ORDER BY id ASC
+            """,
+            (buyer_id,),
+        ).fetchall()
+        assert len(notifs) == 2
+        assert notifs[0]["title"] == "Промежуточные результаты опроса"
+        assert notifs[0]["action_url"] == f"/surveys/{survey_id}/results"
+        assert notifs[1]["title"] == "Онлайн-опрос завершён"
+        assert notifs[1]["action_url"] == f"/surveys/{survey_id}/results"
+
+    # POS: GET /api/v1/surveys/{id}/results содержит seller_organization и seller_market
+    _login_buyer(client, buyer_id=buyer_id)
+    results_resp = client.get(f"/api/v1/surveys/{survey_id}/results")
+    assert results_resp.status_code == 200
+    results_data = results_resp.json()
+    assert len(results_data["responses"]) == 1
+    seller_item = results_data["responses"][0]
+    assert seller_item["seller_organization"] == "ООО Обогащённый Опт"
+    assert seller_item["seller_market"] == "ТЦ Садовод"
+    assert seller_item["seller_address"] == "Линия 10, пав. 42"
+
+    # POS (worker): OutboxWorker._process_survey_outbox отправляет sendMessage покупателю
+    sent_calls: list[dict] = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def __init__(self, payload: dict) -> None:
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return self._payload
+
+    def fake_post(self_client, url, *, json=None, **kwargs):
+        if url.endswith("/internal/v1/surveys/outbox/process"):
+            return FakeResponse(p30_data)
+        sent_calls.append({"url": url, "json": json})
+        return FakeResponse({"ok": True})
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    monkeypatch.setenv("MINIAPP_URL", "https://toptovar.example")
+
+    worker = OutboxWorker(bot_token="123456:test-bot-token")
+    processed = worker._process_survey_outbox()
+    assert processed == 1
+    assert len(sent_calls) == 1
+    assert sent_calls[0]["url"].endswith("/sendMessage")
+    assert sent_calls[0]["json"]["chat_id"] == buyer_id
+    assert "Онлайн-опрос завершён" in sent_calls[0]["json"]["text"]
+    assert sent_calls[0]["json"]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == (
+        f"https://toptovar.example/surveys/{survey_id}/results"
+    )

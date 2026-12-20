@@ -58,6 +58,10 @@ def _to_seller_response_out(row: dict[str, Any]) -> SellerResponseOut:
         survey_id=row["survey_id"],
         assignment_id=row["assignment_id"],
         seller_id=row["seller_id"],
+        seller_name=row.get("seller_name"),
+        seller_organization=row.get("seller_organization"),
+        seller_market=row.get("seller_market"),
+        seller_address=row.get("seller_address"),
         response_type=row["response_type"],
         price=float(row["price"]) if row.get("price") is not None else None,
         quantity=row.get("quantity"),
@@ -360,20 +364,54 @@ def process_survey_outbox(conn: psycopg.Connection[Any]) -> OutboxProcessRespons
         due = repository.fetch_due_survey_outbox(conn, now=now)
         for item in due:
             survey_id = int(item["aggregate_id"])
+            survey = repository.get_survey_by_id(conn, survey_id)
+            total_assignments = repository.count_assignments(conn, survey_id)
+            answered_count = len(repository.list_survey_responses(conn, survey_id))
+
             if item["event_type"] == "survey.intermediate_results":
                 repository.mark_survey_notified(
                     conn, survey_id=survey_id, kind="intermediate", now=now
                 )
+                if survey is not None:
+                    notifications_repository.insert_notification(
+                        conn,
+                        user_id=survey["buyer_id"],
+                        category="survey",
+                        severity="info",
+                        title="Промежуточные результаты опроса",
+                        body=f"{survey['product_name']}: уже ответили {answered_count} из {total_assignments}",
+                        action_url=f"/surveys/{survey_id}/results",
+                        action_label="Смотреть ответы",
+                        payload={"survey_id": survey_id, "event_type": "survey.intermediate_results"},
+                    )
             elif item["event_type"] == "survey.final_results":
                 repository.mark_survey_notified(
                     conn, survey_id=survey_id, kind="final", now=now
                 )
+                if survey is not None:
+                    notifications_repository.insert_notification(
+                        conn,
+                        user_id=survey["buyer_id"],
+                        category="survey",
+                        severity="success",
+                        title="Онлайн-опрос завершён",
+                        body=f"{survey['product_name']}: получено ответов {answered_count} из {total_assignments}",
+                        action_url=f"/surveys/{survey_id}/results",
+                        action_label="Смотреть результаты",
+                        payload={"survey_id": survey_id, "event_type": "survey.final_results"},
+                    )
+
             repository.mark_outbox_processed(conn, outbox_id=item["id"], now=now)
+            payload_data = item.get("payload") or {}
             events.append(
                 {
                     "id": item["id"],
                     "event_type": item["event_type"],
                     "survey_id": survey_id,
+                    "buyer_id": survey["buyer_id"] if survey is not None else payload_data.get("buyer_id"),
+                    "product_name": survey["product_name"] if survey is not None else "",
+                    "answered_count": answered_count,
+                    "total_assignments": total_assignments,
                 }
             )
     return OutboxProcessResponse(processed_count=len(events), events=events)

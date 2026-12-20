@@ -9,9 +9,6 @@
       <p class="survey-create__live-note">
         Запрос мгновенно уходит активным продавцам выбранной категории — ответы по наличию и актуальной цене приходят онлайн в реальном времени.
       </p>
-      <div>
-        <router-link to="/surveys/history">История моих опросов</router-link>
-      </div>
     </div>
     <form class="survey-create__form" @submit.prevent="sendSurvey('active')">
       <p class="survey-create__legend">
@@ -44,6 +41,7 @@
         <router-link :to="`/surveys/${createdSurvey.id}/results`">Результаты</router-link>
       </p>
     </form>
+    <BuyerSurveysView ref="historyRef" embedded style="margin-top: 1.5rem" />
   </section>
 </template>
 
@@ -51,12 +49,14 @@
 import CategoryPicker from '../catalog/CategoryPicker.vue'
 import FormField from '../../shared/ui/FormField.vue'
 import PhotoUploadField from '../../shared/ui/PhotoUploadField.vue'
+import BuyerSurveysView from './BuyerSurveysView.vue'
 import { useSurveyCreate } from './useSurveyCreate'
 
 const {
   category,
   productName,
   photoFieldRef,
+  historyRef,
   preview,
   submitting,
   error,

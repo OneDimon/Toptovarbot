@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from pathlib import Path
@@ -5,6 +6,7 @@ from typing import Any
 
 import httpx
 
+logger = logging.getLogger(__name__)
 _BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 
 
@@ -208,16 +210,21 @@ class OutboxWorker:
         except httpx.HTTPError as exc:
             return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
 
-    def _send_tg_message(self, chat_id: int | str, text: str) -> tuple[str, str | None]:
+    def _send_tg_message_with_markup(
+        self,
+        chat_id: int | str,
+        text: str,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> tuple[str, str | None]:
         if not self.bot_token or not self.bot_token.strip():
             return "failed", "BOT_TOKEN is not configured"
         tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        body: dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if reply_markup is not None:
+            body["reply_markup"] = reply_markup
         try:
             with httpx.Client(timeout=self.timeout) as client:
-                resp = client.post(
-                    f"{tg_base}/sendMessage",
-                    json={"chat_id": chat_id, "text": text},
-                )
+                resp = client.post(f"{tg_base}/sendMessage", json=body)
                 if resp.status_code >= 500:
                     return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
                 if resp.status_code >= 400:
@@ -227,6 +234,9 @@ class OutboxWorker:
                 return "published", None
         except httpx.HTTPError as exc:
             return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+
+    def _send_tg_message(self, chat_id: int | str, text: str) -> tuple[str, str | None]:
+        return self._send_tg_message_with_markup(chat_id, text)
 
     def _deliver_delivery_taken(self, event: dict[str, Any]) -> tuple[str, str | None]:
         payload = event.get("payload") or {}
@@ -330,6 +340,29 @@ class OutboxWorker:
             text = "Уведомление по реферальной программе"
         return self._send_tg_message(user_id, text)
 
+    def _build_survey_markup(
+        self,
+        path: str,
+        button_text: str = "📊 Смотреть результаты",
+    ) -> dict[str, Any] | None:
+        webapp_base = (os.getenv("MINIAPP_URL") or os.getenv("WEBAPP_URL") or "").strip()
+        if webapp_base:
+            return {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": button_text,
+                            "web_app": {"url": f"{webapp_base.rstrip('/')}{path}"},
+                        }
+                    ]
+                ]
+            }
+        if self.link_bot:
+            return {
+                "inline_keyboard": [[{"text": "🤖 Открыть в боте", "url": self.link_bot}]]
+            }
+        return None
+
     def _deliver_survey_seller_assigned(self, event: dict[str, Any]) -> tuple[str, str | None]:
         payload = event.get("payload") or {}
         seller_id = payload.get("seller_id")
@@ -349,44 +382,61 @@ class OutboxWorker:
         lines.append("⏱ Ответьте в течение 30 минут.")
         text = "\n".join(lines)
 
-        webapp_base = (os.getenv("MINIAPP_URL") or os.getenv("WEBAPP_URL") or "").strip()
-        reply_markup: dict[str, Any] | None = None
-        if webapp_base:
-            reply_markup = {
-                "inline_keyboard": [
-                    [
-                        {
-                            "text": "📩 Открыть запросы",
-                            "web_app": {"url": f"{webapp_base.rstrip('/')}/seller/requests"},
-                        }
-                    ]
-                ]
-            }
-        elif self.link_bot:
-            reply_markup = {
-                "inline_keyboard": [[{"text": "🤖 Открыть в боте", "url": self.link_bot}]]
-            }
+        reply_markup = self._build_survey_markup(
+            "/seller/requests",
+            button_text="📩 Открыть запросы",
+        )
+        return self._send_tg_message_with_markup(seller_id, text, reply_markup)
 
-        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
-        body: dict[str, Any] = {"chat_id": seller_id, "text": text}
-        if reply_markup is not None:
-            body["reply_markup"] = reply_markup
-        try:
-            with httpx.Client(timeout=self.timeout) as client:
-                resp = client.post(f"{tg_base}/sendMessage", json=body)
-                if resp.status_code >= 500:
-                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
-                if resp.status_code >= 400:
-                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
-                if not resp.json().get("ok"):
-                    return "failed", "Telegram API returned ok=false"
-                return "published", None
-        except httpx.HTTPError as exc:
-            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
+    def _process_survey_outbox(self) -> int:
+        with httpx.Client(timeout=self.timeout) as client:
+            resp = client.post(
+                f"{self.core_base_url}/internal/v1/surveys/outbox/process",
+                headers=self._core_headers(),
+            )
+            resp.raise_for_status()
+            events = list(resp.json().get("events", []))
+
+        for event in events:
+            buyer_id = event.get("buyer_id")
+            survey_id = event.get("survey_id")
+            event_type = event.get("event_type")
+            product_name = str(event.get("product_name") or "").strip()
+            answered_count = event.get("answered_count", 0)
+            total_assignments = event.get("total_assignments", 0)
+            if not buyer_id:
+                continue
+            if event_type == "survey.final_results":
+                text = (
+                    "✅ Онлайн-опрос завершён!\n\n"
+                    f"Товар: {product_name}\n"
+                    f"Получено ответов: {answered_count} из {total_assignments}"
+                )
+                button_text = "📊 Смотреть результаты"
+            elif event_type == "survey.intermediate_results":
+                text = (
+                    "⏳ Промежуточные результаты опроса\n\n"
+                    f"Товар: {product_name}\n"
+                    f"Уже ответили: {answered_count} из {total_assignments}"
+                )
+                button_text = "📊 Смотреть ответы"
+            else:
+                continue
+            reply_markup = self._build_survey_markup(
+                f"/surveys/{survey_id}/results",
+                button_text=button_text,
+            )
+            self._send_tg_message_with_markup(buyer_id, text, reply_markup)
+        return len(events)
 
     def run_once(self, limit: int = 10) -> int:
         events = self.claim_events(limit=limit)
         for event in events:
             status, error = self.deliver_event(event)
             self.report_result(event["id"], status=status, error=error)
-        return len(events)
+        processed = len(events)
+        try:
+            processed += self._process_survey_outbox()
+        except Exception:
+            logger.exception("Failed to process survey outbox")
+        return processed

@@ -5,6 +5,7 @@ export function useSurveyCreate() {
   const category = ref(null)
   const productName = ref('')
   const photoFieldRef = ref(null)
+  const historyRef = ref(null)
   const photo = ref(null)
   const preview = ref('')
   const submitting = ref(false)
@@ -69,6 +70,7 @@ export function useSurveyCreate() {
         status
       })
       createdSurvey.value = data
+      historyRef.value?.refresh?.()
     } catch (failure) {
       const { status, message } = normalizeApiError(failure)
       error.value = status === 413 ? 'Файл превышает допустимый размер.' : message
@@ -83,6 +85,7 @@ export function useSurveyCreate() {
     try {
       const { data } = await apiClient.post(`/api/v1/surveys/${createdSurvey.value.id}/cancel`)
       createdSurvey.value = data
+      historyRef.value?.refresh?.()
     } catch (failure) {
       error.value = normalizeApiError(failure).message
     } finally {
@@ -96,6 +99,7 @@ export function useSurveyCreate() {
     category,
     productName,
     photoFieldRef,
+    historyRef,
     preview,
     submitting,
     error,

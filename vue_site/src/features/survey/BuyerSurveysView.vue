@@ -1,8 +1,9 @@
 <template>
   <section class="buyer-surveys" aria-labelledby="buyer-surveys-title">
     <header class="buyer-surveys__header">
-      <h1 id="buyer-surveys-title">Мои онлайн-опросы</h1>
-      <router-link to="/surveys/new" class="buyer-surveys__new-link">Новый опрос</router-link>
+      <h2 v-if="embedded" id="buyer-surveys-title">История моих опросов</h2>
+      <h1 v-else id="buyer-surveys-title">Мои онлайн-опросы</h1>
+      <router-link v-if="!embedded" to="/surveys/new" class="buyer-surveys__new-link">Новый опрос</router-link>
     </header>
 
     <div class="buyer-surveys__controls">
@@ -75,7 +76,15 @@
 </template>
 
 <script setup>
+/* eslint-env vue/setup-compiler-macros */
 import { useBuyerSurveys } from './useBuyerSurveys'
+
+defineProps({
+  embedded: {
+    type: Boolean,
+    default: false
+  }
+})
 
 const {
   items,
@@ -88,6 +97,10 @@ const {
   statusLabel,
   formatDate
 } = useBuyerSurveys()
+
+defineExpose({
+  refresh: () => loadSurveys({ silent: true })
+})
 </script>
 
 <style scoped src="./BuyerSurveysView.css"></style>

@@ -334,9 +334,22 @@ def list_survey_responses(
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """
-            SELECT * FROM core_survey_responses
-            WHERE survey_id = %s
-            ORDER BY id ASC
+            SELECT r.*,
+                   u.name AS seller_name,
+                   u.organization AS seller_organization,
+                   loc.name_of_place AS seller_market,
+                   loc.address AS seller_address
+            FROM core_survey_responses r
+            LEFT JOIN users u ON u.user_id = r.seller_id
+            LEFT JOIN LATERAL (
+                SELECT name_of_place, address
+                FROM location l
+                WHERE l.user_id = r.seller_id
+                ORDER BY l.id DESC
+                LIMIT 1
+            ) loc ON TRUE
+            WHERE r.survey_id = %s
+            ORDER BY r.id ASC
             """,
             (survey_id,),
         )

@@ -98,6 +98,10 @@ class SellerResponseOut(BaseModel):
     survey_id: int
     assignment_id: int
     seller_id: int
+    seller_name: str | None = None
+    seller_organization: str | None = None
+    seller_market: str | None = None
+    seller_address: str | None = None
     response_type: str
     price: float | None = None
     quantity: int | None = None
