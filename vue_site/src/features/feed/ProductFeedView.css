@@ -1,6 +1,6 @@
 .feed-view {
   width: 100%;
-  max-width: 640px;
+  max-width: 100%;
   min-width: 0;
   margin: 0 auto;
   display: grid;
@@ -107,11 +107,18 @@
 
 .feed-stream {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
+  align-items: stretch;
+}
+
+.feed-stream > .tt-state {
+  grid-column: 1 / -1;
 }
 
 .feed-load-more {
+  grid-column: 1 / -1;
   display: flex;
   justify-content: center;
   padding-top: 4px;
@@ -120,6 +127,39 @@
 .feed-load-more__btn {
   width: 100%;
   max-width: 280px;
+}
+
+@media (min-width: 640px) {
+  .feed-stream {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .feed-filters {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .feed-filters__input,
+  .feed-filters__actions {
+    grid-column: auto;
+  }
+
+  .feed-filters__actions {
+    flex-wrap: nowrap;
+  }
+
+  .feed-filters__submit,
+  .feed-filters__reset {
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .feed-stream {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 480px) {

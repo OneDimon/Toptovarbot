@@ -293,6 +293,22 @@ test.describe('TOV-031: Public Product Feed (/feed)', () => {
     await expect(page.getByText('Ботинки зимние')).toBeVisible()
     await expect(page.getByText('Лоферы классические')).toHaveCount(0)
 
+    const cards = page.locator('.feed-card')
+    await expect(cards).toHaveCount(3)
+    const box1 = await cards.nth(0).boundingBox()
+    const box2 = await cards.nth(1).boundingBox()
+    const box3 = await cards.nth(2).boundingBox()
+    expect(box1 && box2 && box3).toBeTruthy()
+    if (testInfo.project.name.endsWith('mobile')) {
+      expect(box2.y).toBeGreaterThan(box1.y)
+      expect(box3.y).toBeGreaterThan(box2.y)
+    } else {
+      expect(Math.abs(box2.y - box1.y)).toBeLessThan(5)
+      expect(Math.abs(box3.y - box1.y)).toBeLessThan(5)
+      expect(box2.x).toBeGreaterThan(box1.x)
+      expect(box3.x).toBeGreaterThan(box2.x)
+    }
+
     const loadMoreBtn = page.getByRole('button', { name: 'Загрузить ещё' })
     await expect(loadMoreBtn).toBeVisible()
     await loadMoreBtn.click()
