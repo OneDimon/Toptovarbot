@@ -17,6 +17,8 @@ from core.publication.schemas import (
     OutboxResultRequest,
     OutboxResultResponse,
     ProductDTO,
+    ProductFeedItemDTO,
+    ProductFeedResponse,
     ProductListResponse,
     PublishProductRequest,
     PublishProductResponse,
@@ -28,6 +30,12 @@ _SAFE_PRODUCT_IMG_RE = re.compile(
     r"^img/(?!.*\.\.)[A-Za-z0-9._/-]*[A-Za-z0-9_-]\.(?:jpg|jpeg|png|webp)$",
     re.IGNORECASE,
 )
+_EXT_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 
 
 def _validate_product_photo(conn: Connection, user_id: int, photo: str) -> str:
@@ -253,6 +261,144 @@ def list_user_products(
     repository = repo or PublicationRepository()
     rows = repository.list_user_products(conn, user_id, limit=limit)
     return ProductListResponse(items=[ProductDTO.model_validate(r) for r in rows])
+
+
+def list_product_feed(
+    conn: Connection,
+    *,
+    cursor: int | None = None,
+    limit: int = 20,
+    q: str = "",
+    category: str = "",
+    market: str = "",
+    repo: PublicationRepository | None = None,
+) -> ProductFeedResponse:
+    repository = repo or PublicationRepository()
+    rows = repository.list_feed_products(
+        conn,
+        cursor=cursor,
+        limit=limit + 1,
+        q=q,
+        category=category,
+        market=market,
+    )
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    next_cursor = int(page_rows[-1]["id"]) if has_more and page_rows else None
+
+    items: list[ProductFeedItemDTO] = []
+    for row in page_rows:
+        raw_photo = (row.get("photo") or "").strip()
+        if raw_photo.startswith(("http://", "https://")):
+            photo_url = raw_photo
+        else:
+            photo_url = f"/api/v1/products/{row['id']}/photo"
+
+        location_parts = [
+            str(row[field]).strip()
+            for field in ("sector", "building", "floar", "line", "place", "address")
+            if row.get(field) is not None and str(row[field]).strip()
+        ]
+        seller_location_summary = ", ".join(location_parts) if location_parts else None
+
+        raw_org = row.get("seller_organization")
+        seller_organization = (
+            str(raw_org).strip() if raw_org is not None and str(raw_org).strip() else None
+        )
+        raw_market = row.get("seller_market")
+        seller_market = (
+            str(raw_market).strip()
+            if raw_market is not None and str(raw_market).strip()
+            else None
+        )
+
+        items.append(
+            ProductFeedItemDTO(
+                id=int(row["id"]),
+                user_id=int(row["user_id"]),
+                name=row["name"],
+                description=row.get("description") or "",
+                category=row.get("category") or "",
+                category_two=row.get("category_two") or "",
+                category_three=row.get("category_three") or "",
+                price=int(row["price"]),
+                photo_url=photo_url,
+                date_publication=row["date_publication"],
+                published_at=row.get("published_at"),
+                seller_organization=seller_organization,
+                seller_market=seller_market,
+                seller_location_summary=seller_location_summary,
+            )
+        )
+
+    categories, markets = repository.list_feed_facets(conn)
+    return ProductFeedResponse(
+        items=items,
+        next_cursor=next_cursor,
+        has_more=has_more,
+        categories=categories,
+        markets=markets,
+    )
+
+
+def get_public_product_photo_file(
+    conn: Connection,
+    *,
+    product_id: int,
+    repo: PublicationRepository | None = None,
+) -> tuple[Path, str]:
+    repository = repo or PublicationRepository()
+    row = repository.get_product(conn, product_id)
+    if row is None or not row.get("available"):
+        raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+
+    photo = (row.get("photo") or "").strip()
+    if photo.startswith(_PRODUCT_PHOTO_PREFIX):
+        raw_id = photo[len(_PRODUCT_PHOTO_PREFIX) :]
+        try:
+            media_id = UUID(raw_id)
+        except ValueError as exc:
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404) from exc
+        if raw_id.lower() != str(media_id):
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+        media = repository.get_product_media(conn, media_id)
+        if media is None:
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+        media_root = Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media")).resolve()
+        media_path = (media_root / media["storage_key"]).resolve()
+        if not media_path.is_relative_to(media_root) or not media_path.is_file():
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+        return media_path, str(media["content_type"])
+
+    if "\x00" not in photo and "\\" not in photo and _SAFE_PRODUCT_IMG_RE.match(photo):
+        pure = PurePosixPath(photo)
+        if (
+            not pure.is_absolute()
+            and len(pure.parts) >= 2
+            and pure.parts[0] == "img"
+            and not any(part in ("", ".", "..") for part in pure.parts)
+            and not pure.name.startswith(".")
+        ):
+            content_type = _EXT_CONTENT_TYPES.get(pure.suffix.lower())
+            if content_type:
+                candidate_roots: list[Path] = []
+                bot_img_root = os.getenv("BOT_IMG_ROOT")
+                if bot_img_root:
+                    candidate_roots.append(Path(bot_img_root))
+                candidate_roots.extend(
+                    [
+                        Path.cwd(),
+                        Path.cwd() / "tgbot",
+                        Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media")),
+                    ]
+                )
+                for root in candidate_roots:
+                    resolved_root = root.resolve()
+                    resolved = (resolved_root / pure).resolve()
+                    if resolved.is_relative_to(resolved_root) and resolved.is_file():
+                        return resolved, content_type
+
+    raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
 
 
 def claim_outbox(

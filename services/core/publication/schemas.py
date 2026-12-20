@@ -64,6 +64,33 @@ class ProductListResponse(BaseModel):
     items: list[ProductDTO]
 
 
+class ProductFeedItemDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    name: str
+    description: str
+    category: str
+    category_two: str
+    category_three: str
+    price: int
+    photo_url: str
+    date_publication: date
+    published_at: datetime | None = None
+    seller_organization: str | None = None
+    seller_market: str | None = None
+    seller_location_summary: str | None = None
+
+
+class ProductFeedResponse(BaseModel):
+    items: list[ProductFeedItemDTO]
+    next_cursor: int | None = None
+    has_more: bool = False
+    categories: list[str] = Field(default_factory=list)
+    markets: list[str] = Field(default_factory=list)
+
+
 class OutboxEventDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

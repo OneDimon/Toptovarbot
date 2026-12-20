@@ -1,0 +1,133 @@
+.feed-view {
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+}
+
+.feed-header {
+  display: grid;
+  gap: 4px;
+}
+
+.feed-header__title {
+  margin: 0;
+  font-size: clamp(24px, 5vw, 30px);
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.feed-header__subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: #475569;
+}
+
+.feed-guest-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+}
+
+.feed-guest-banner__text {
+  margin: 0;
+  flex: 1 1 220px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #1e3a8a;
+}
+
+.tt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tt-button--primary {
+  color: #ffffff;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.tt-button--primary:hover {
+  background: #1e40af;
+  border-color: #1e40af;
+}
+
+.feed-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.feed-filters__input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
+.feed-filters__select {
+  width: 100%;
+  min-width: 0;
+}
+
+.feed-filters__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feed-filters__submit,
+.feed-filters__reset {
+  flex: 1 1 120px;
+}
+
+.feed-stream {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.feed-load-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.feed-load-more__btn {
+  width: 100%;
+  max-width: 280px;
+}
+
+@media (max-width: 480px) {
+  .feed-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tt-button {
+    width: 100%;
+  }
+}

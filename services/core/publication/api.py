@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from uuid import UUID
-from fastapi import APIRouter, Depends, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, Header, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
@@ -11,6 +11,8 @@ from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.publication.operations import (
     claim_outbox,
     get_product,
+    get_public_product_photo_file,
+    list_product_feed,
     list_user_products,
     publish_product,
     report_outbox_result,
@@ -21,6 +23,7 @@ from core.publication.schemas import (
     OutboxResultRequest,
     OutboxResultResponse,
     ProductDTO,
+    ProductFeedResponse,
     ProductListResponse,
     PublishProductRequest,
     PublishProductResponse,
@@ -108,6 +111,42 @@ def public_list_products(
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "seller")
         return list_user_products(conn, user_id=session.user_id)
+
+
+@public_router.get("/feed", response_model=ProductFeedResponse)
+def public_get_product_feed(
+    request: Request,
+    cursor: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=20, ge=1, le=50),
+    q: str = Query(default="", max_length=200),
+    category: str = Query(default="", max_length=100),
+    market: str = Query(default="", max_length=100),
+) -> ProductFeedResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        return list_product_feed(
+            conn,
+            cursor=cursor,
+            limit=limit,
+            q=q,
+            category=category,
+            market=market,
+        )
+
+
+@public_router.get("/{product_id}/photo", response_class=FileResponse)
+def public_get_product_photo_proxy(
+    product_id: int,
+    request: Request,
+) -> FileResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        path, content_type = get_public_product_photo_file(conn, product_id=product_id)
+    return FileResponse(
+        path,
+        media_type=content_type,
+        headers={"Cache-Control": "public, max-age=300"},
+    )
 
 
 @public_router.get("/{product_id}", response_model=ProductDTO)

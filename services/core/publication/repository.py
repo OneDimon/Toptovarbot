@@ -1,5 +1,6 @@
 import json
 from typing import Any
+from uuid import UUID
 
 from psycopg import Connection
 
@@ -163,6 +164,125 @@ class PublicationRepository:
                 (user_id, limit),
             )
             return list(cur.fetchall())
+
+    def get_product_media(
+        self, conn: Connection, media_id: UUID
+    ) -> dict[str, Any] | None:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT storage_key, content_type
+                FROM core_media
+                WHERE id = %s
+                  AND starts_with(storage_key, 'product/')
+                """,
+                (media_id,),
+            )
+            return cur.fetchone()
+
+    def list_feed_products(
+        self,
+        conn: Connection,
+        *,
+        cursor: int | None,
+        limit: int,
+        q: str,
+        category: str,
+        market: str,
+    ) -> list[dict[str, Any]]:
+        conditions = ["p.available IS TRUE"]
+        params: list[Any] = []
+
+        if cursor is not None:
+            conditions.append("p.id < %s")
+            params.append(cursor)
+
+        q_clean = q.strip()
+        if q_clean:
+            pattern = f"%{q_clean}%"
+            conditions.append(
+                "(p.name ILIKE %s OR p.description ILIKE %s OR p.category ILIKE %s"
+                " OR p.category_two ILIKE %s OR p.category_three ILIKE %s"
+                " OR COALESCE(u.organization, '') ILIKE %s)"
+            )
+            params.extend([pattern, pattern, pattern, pattern, pattern, pattern])
+
+        category_clean = category.strip()
+        if category_clean:
+            conditions.append(
+                "(LOWER(TRIM(p.category)) = LOWER(%s)"
+                " OR LOWER(TRIM(p.category_two)) = LOWER(%s)"
+                " OR LOWER(TRIM(p.category_three)) = LOWER(%s))"
+            )
+            params.extend([category_clean, category_clean, category_clean])
+
+        market_clean = market.strip()
+        if market_clean:
+            conditions.append("COALESCE(loc.name_of_place, '') ILIKE %s")
+            params.append(f"%{market_clean}%")
+
+        where_sql = " AND ".join(conditions)
+        params.append(limit)
+
+        sql = f"""
+            SELECT p.id, p.user_id, p.name, p.description, p.category, p.category_two,
+                   p.category_three, p.price, p.photo, p.date_publication, p.published_at,
+                   u.organization AS seller_organization,
+                   loc.name_of_place AS seller_market,
+                   loc.sector, loc.building, loc.floar, loc.line, loc.place, loc.address
+            FROM product p
+            LEFT JOIN users u ON u.user_id = p.user_id
+            LEFT JOIN LATERAL (
+                SELECT name_of_place, sector, building, floar, line, place, address
+                FROM location l
+                WHERE l.user_id = p.user_id
+                ORDER BY l.id DESC
+                LIMIT 1
+            ) loc ON TRUE
+            WHERE {where_sql}
+            ORDER BY p.id DESC
+            LIMIT %s
+        """
+        with conn.cursor() as cur:
+            cur.execute(sql, tuple(params))
+            return list(cur.fetchall())
+
+    def list_feed_facets(self, conn: Connection) -> tuple[list[str], list[str]]:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT DISTINCT TRIM(p.category) AS val
+                FROM product p
+                WHERE p.available IS TRUE
+                  AND p.category IS NOT NULL
+                  AND TRIM(p.category) <> ''
+                ORDER BY val ASC
+                LIMIT 100
+                """
+            )
+            categories = [str(row["val"]) for row in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT DISTINCT TRIM(loc.name_of_place) AS val
+                FROM product p
+                LEFT JOIN LATERAL (
+                    SELECT name_of_place
+                    FROM location l
+                    WHERE l.user_id = p.user_id
+                    ORDER BY l.id DESC
+                    LIMIT 1
+                ) loc ON TRUE
+                WHERE p.available IS TRUE
+                  AND loc.name_of_place IS NOT NULL
+                  AND TRIM(loc.name_of_place) <> ''
+                ORDER BY val ASC
+                LIMIT 100
+                """
+            )
+            markets = [str(row["val"]) for row in cur.fetchall()]
+
+        return categories, markets
 
     def insert_outbox(
         self,

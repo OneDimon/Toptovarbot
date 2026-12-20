@@ -21,6 +21,7 @@ import ReferralUser from '../views/ReferralUser.vue'
 import WalletView from '../features/wallet/WalletView.vue'
 import SubscriptionView from '../features/subscription/SubscriptionView.vue'
 import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
+import ProductFeedView from '../features/feed/ProductFeedView.vue'
 
 import catalogRoutes from '../features/catalog/routes'
 import publicationRoutes from '../features/publication/routes'
@@ -55,6 +56,11 @@ const routes = [
     path: '/about',
     name: 'About',
     component: AboutView
+  },
+  {
+    path: '/feed',
+    name: 'ProductFeed',
+    component: ProductFeedView
   },
   {
     path: '/seller/profile',

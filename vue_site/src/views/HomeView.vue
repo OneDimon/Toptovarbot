@@ -16,6 +16,9 @@
         <router-link to="/referral" class="tt-button">
           Реферальный кабинет
         </router-link>
+        <router-link to="/feed" class="tt-button">
+          Лента товаров
+        </router-link>
         <router-link v-if="sessionState.user?.rights === 'admin'" to="/admin" class="tt-button">
           Панель администратора
         </router-link>
