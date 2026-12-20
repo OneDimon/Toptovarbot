@@ -521,6 +521,28 @@ def test_tc_3_3_photo_proxy_sources_and_security(client) -> None:
     tc.cookies.clear()
     assert tc.get(f"/api/v1/products/{pid_wrong_ns}/photo").status_code == 404
 
+    # POS: safe data:image/png;base64,... legacy photo is decoded and served
+    import base64
+    b64_png = base64.b64encode(png_bytes).decode("ascii")
+    pid_data_uri = _insert_product(
+        SELLER_A, name="Legacy Data URI PNG", photo=f"data:image/png;base64,{b64_png}", available=True
+    )
+    resp_data_uri = tc.get(f"/api/v1/products/{pid_data_uri}/photo")
+    assert resp_data_uri.status_code == 200
+    assert resp_data_uri.headers["content-type"].startswith("image/png")
+    assert resp_data_uri.headers.get("cache-control") == "public, max-age=300"
+    assert resp_data_uri.content == png_bytes
+
+    # SEC: unsafe SVG data URI and malformed base64 data URI return 404
+    svg_b64 = base64.b64encode(b"<svg onload=alert(1)></svg>").decode("ascii")
+    for bad_data_uri in (
+        f"data:image/svg+xml;base64,{svg_b64}",
+        "data:image/png;base64,!!!not-valid-base64!!!",
+        "data:text/html;base64,PGgxPkhpPC9oMT4=",
+    ):
+        bad_data_pid = _insert_product(SELLER_A, name="Bad Data URI", photo=bad_data_uri, available=True)
+        assert tc.get(f"/api/v1/products/{bad_data_pid}/photo").status_code == 404
+
     # SEC: null-byte path guard at operation level
     class _FakeRepo:
         def get_product(self, conn, product_id):

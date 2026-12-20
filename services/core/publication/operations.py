@@ -1,3 +1,5 @@
+import base64
+import binascii
 from datetime import datetime
 import hashlib
 import json
@@ -339,6 +341,49 @@ def list_product_feed(
         categories=categories,
         markets=markets,
     )
+
+
+_SAFE_DATA_URI_RE = re.compile(
+    r"^data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$",
+    re.IGNORECASE,
+)
+_MAX_DATA_URI_BYTES = 5 * 1024 * 1024
+
+
+def _decode_safe_data_uri(photo: str) -> tuple[bytes, str] | None:
+    match = _SAFE_DATA_URI_RE.match(photo)
+    if not match:
+        return None
+    subtype = match.group(1).lower()
+    if subtype == "jpg":
+        subtype = "jpeg"
+    payload_b64 = match.group(2)
+    try:
+        raw_bytes = base64.b64decode(payload_b64, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if not raw_bytes or len(raw_bytes) > _MAX_DATA_URI_BYTES:
+        return None
+    return raw_bytes, f"image/{subtype}"
+
+
+def get_public_product_photo(
+    conn: Connection,
+    *,
+    product_id: int,
+    repo: PublicationRepository | None = None,
+) -> tuple[Path | bytes, str]:
+    repository = repo or PublicationRepository()
+    row = repository.get_product(conn, product_id)
+    if row is None or not row.get("available"):
+        raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+
+    photo = (row.get("photo") or "").strip()
+    decoded = _decode_safe_data_uri(photo)
+    if decoded is not None:
+        return decoded
+
+    return get_public_product_photo_file(conn, product_id=product_id, repo=repository)
 
 
 def get_public_product_photo_file(

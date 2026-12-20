@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.auth.service import require_service_token
@@ -11,6 +11,7 @@ from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.publication.operations import (
     claim_outbox,
     get_product,
+    get_public_product_photo,
     get_public_product_photo_file,
     list_product_feed,
     list_user_products,
@@ -134,19 +135,18 @@ def public_get_product_feed(
         )
 
 
-@public_router.get("/{product_id}/photo", response_class=FileResponse)
+@public_router.get("/{product_id}/photo")
 def public_get_product_photo_proxy(
     product_id: int,
     request: Request,
-) -> FileResponse:
+) -> Response:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        path, content_type = get_public_product_photo_file(conn, product_id=product_id)
-    return FileResponse(
-        path,
-        media_type=content_type,
-        headers={"Cache-Control": "public, max-age=300"},
-    )
+        payload, content_type = get_public_product_photo(conn, product_id=product_id)
+    headers = {"Cache-Control": "public, max-age=300"}
+    if isinstance(payload, bytes):
+        return Response(content=payload, media_type=content_type, headers=headers)
+    return FileResponse(payload, media_type=content_type, headers=headers)
 
 
 @public_router.get("/{product_id}", response_model=ProductDTO)
