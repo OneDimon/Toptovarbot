@@ -1,6 +1,15 @@
 <template>
   <section class="survey-create">
-    <h1>Создать опрос</h1>
+    <div class="survey-create__intro">
+      <span class="survey-create__badge">
+        <span class="survey-create__dot" aria-hidden="true"></span>
+        ОНЛАЙН · ЗДЕСЬ И СЕЙЧАС
+      </span>
+      <h1>Онлайн-опрос продавцов</h1>
+      <p class="survey-create__live-note">
+        Запрос мгновенно уходит активным продавцам выбранной категории — ответы по наличию и актуальной цене приходят онлайн в реальном времени.
+      </p>
+    </div>
     <form class="survey-create__form" @submit.prevent="sendSurvey('active')">
       <CategoryPicker id="survey-category" :disabled="submitting" @select="category = $event" />
       <FormField label="Название товара" required>
@@ -19,7 +28,7 @@
       />
       <p v-if="error" class="survey-create__error" role="alert">{{ error }}</p>
       <div class="survey-create__actions">
-        <button type="submit" :disabled="submitting">{{ submitting ? 'Подождите…' : 'Отправить опрос' }}</button>
+        <button type="submit" :disabled="submitting">{{ submitting ? 'Отправляем запрос…' : 'Отправить онлайн-опрос сейчас' }}</button>
         <button type="button" :disabled="submitting" @click="sendSurvey('draft')">Сохранить черновик</button>
         <button v-if="createdSurvey && ['draft', 'active'].includes(createdSurvey.status)" type="button"
           :disabled="submitting" @click="cancelDraft">Отменить опрос</button>
@@ -124,7 +133,11 @@ onBeforeUnmount(releasePreview)
 
 <style scoped>
 .survey-create { max-width: 680px; padding-top: clamp(.5rem, 3vw, 2rem); }
-.survey-create h1 { margin: 0 0 1.25rem; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -.035em; }
+.survey-create__intro { display: grid; gap: .6rem; margin-bottom: 1.25rem; }
+.survey-create__badge { display: inline-flex; align-items: center; gap: .4rem; justify-self: start; padding: .25rem .65rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .75rem; font-weight: 700; letter-spacing: .04em; }
+.survey-create__dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
+.survey-create h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.45rem); letter-spacing: -.035em; }
+.survey-create__live-note { margin: 0; padding: .7rem .9rem; border-radius: 12px; border: 1px solid #99f6e4; background: #f0fdfa; color: #115e59; font-size: .95rem; line-height: 1.4; }
 .survey-create__form { display: grid; gap: 1.25rem; padding: clamp(1rem, 3vw, 1.5rem); background: #fff; border: 1px solid #dfe7f1; border-radius: 16px; }
 .survey-create__field { display: grid; gap: .45rem; min-width: 0; color: #334155; font-weight: 650; }
 .survey-create__field small { color: #64748b; font-weight: 400; }
