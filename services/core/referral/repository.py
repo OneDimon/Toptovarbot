@@ -54,7 +54,29 @@ class ReferralRepository:
             row = cur.fetchone()
             return str(row["rights"]) if row and row.get("rights") else None
 
-    def list_direct_referrals(self, conn: Connection, referrer_id: int) -> list[dict[str, Any]]:
+    def count_direct_referrals(self, conn: Connection, referrer_id: int) -> tuple[int, int]:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*)::int AS total_direct,
+                    COUNT(*) FILTER (
+                        WHERE COALESCE(points, 0) > 0 OR COALESCE(group_points, 0) > 0
+                    )::int AS active_direct
+                FROM referral
+                WHERE referrer_id = %s
+                  AND user_id <> %s
+                """,
+                (referrer_id, referrer_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                return 0, 0
+            return int(row["total_direct"] or 0), int(row["active_direct"] or 0)
+
+    def list_direct_referrals(
+        self, conn: Connection, referrer_id: int, limit: int = 100
+    ) -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -72,9 +94,10 @@ class ReferralRepository:
                 LEFT JOIN user_rating_cache rc ON rc.user_id = r.user_id
                 WHERE r.referrer_id = %s
                   AND r.user_id <> %s
-                ORDER BY r.id ASC
+                ORDER BY COALESCE(r.points, 0) DESC, r.id ASC
+                LIMIT %s
                 """,
-                (referrer_id, referrer_id),
+                (referrer_id, referrer_id, limit),
             )
             return list(cur.fetchall())
 
@@ -124,7 +147,11 @@ class ReferralRepository:
             return cur.fetchone()
 
     def get_subtree_rows(
-        self, conn: Connection, root_user_id: int, max_level: int = 8
+        self,
+        conn: Connection,
+        root_user_id: int,
+        max_level: int = 8,
+        max_nodes: int = 200,
     ) -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
@@ -178,7 +205,8 @@ class ReferralRepository:
                 FROM referral_tree rt
                 LEFT JOIN users u ON u.user_id = rt.user_id
                 ORDER BY rt.level ASC, rt.id ASC
+                LIMIT %s
                 """,
-                (root_user_id, root_user_id, max_level),
+                (root_user_id, root_user_id, max_level, max_nodes),
             )
             return list(cur.fetchall())

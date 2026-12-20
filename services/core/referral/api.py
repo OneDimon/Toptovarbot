@@ -33,6 +33,7 @@ def public_get_referral_tree(
     request: Request,
     user_id: int | None = Query(default=None, gt=0),
     max_level: int = Query(default=8, ge=1, le=8),
+    max_nodes: int = Query(default=200, ge=1, le=500),
     session: SessionUser = Depends(get_current_session),
 ) -> ReferralTreeResponse:
     with request.app.state.db_pool.connection() as conn:
@@ -41,6 +42,7 @@ def public_get_referral_tree(
             actor_user_id=session.user_id,
             target_user_id=user_id,
             max_level=max_level,
+            max_nodes=max_nodes,
         )
 
 

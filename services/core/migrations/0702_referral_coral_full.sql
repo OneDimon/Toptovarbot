@@ -122,3 +122,12 @@ CREATE TABLE IF NOT EXISTS referral_monthly_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_referral_monthly_snapshots_user
     ON referral_monthly_snapshots (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_referral_referrer_id
+    ON referral (referrer_id);
+
+CREATE INDEX IF NOT EXISTS idx_referral_user_id
+    ON referral (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_coin_transactions_user_id_id
+    ON coin_transactions (user_id, id DESC);

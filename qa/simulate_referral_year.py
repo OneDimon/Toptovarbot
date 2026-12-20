@@ -70,6 +70,314 @@ def _pick_parent(
     return user_ids[rng.randrange(len(user_ids))]
 
 
+def _persist_to_db(
+    db_dsn: str,
+    *,
+    root_user_id: int,
+    root_name: str,
+    user_ids: list[int],
+    parent_of: dict[int, int | None],
+    name_of: dict[int, str],
+    prev_rank: dict[int, str],
+    last_rank: dict[int, str],
+    locked_min_rank: dict[int, str],
+    rank_history: dict[int, list[str]],
+    was_dir_prev: dict[int, bool],
+    ever_dir: dict[int, bool],
+    nso_of: dict[int, int],
+    last_lgo_of: dict[int, int],
+    last_sgo_of: dict[int, int],
+    last_sop_of: dict[int, int],
+    wallet_balance: dict[int, Decimal],
+    owner_ledger_rows: list[dict[str, Any]],
+    monthly_rows: list[dict[str, Any]],
+    top_earners: list[int],
+) -> dict[str, Any]:
+    """Persist simulated 12-month state into PostgreSQL via fast COPY + batch SQL.
+
+    Notifications (user_notifications / core_outbox) are intentionally NOT written.
+    """
+    import psycopg
+
+    pt0 = time.perf_counter()
+    with psycopg.connect(db_dsn) as conn:
+        with conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO users (user_id, name, offerta, rights, subscription, date_end_subscription)
+                VALUES (%s, %s, TRUE, 'admin', TRUE, NOW() + INTERVAL '30 days')
+                ON CONFLICT (user_id) DO UPDATE SET
+                    subscription = TRUE,
+                    date_end_subscription = NOW() + INTERVAL '30 days'
+                """,
+                (root_user_id, root_name),
+            )
+
+            # Remove previous synthetic simulation rows (user_id >= 1_000_000_001) for idempotency
+            conn.execute("DELETE FROM referral WHERE user_id >= 1000000001")
+            conn.execute("DELETE FROM coins_wallet WHERE user_id >= 1000000001")
+            conn.execute("DELETE FROM users WHERE user_id >= 1000000001")
+            conn.execute("DELETE FROM referral_monthly_snapshots WHERE period_key LIKE '2026-%'")
+            conn.execute(
+                "DELETE FROM coin_transactions WHERE user_id = %s AND payment_id LIKE 'sim_year:%%'",
+                (root_user_id,),
+            )
+            conn.execute(
+                "DELETE FROM core_activity_events WHERE source = 'sim_year'"
+            )
+
+            # 1. COPY synthetic users
+            with conn.cursor() as cur:
+                with cur.copy(
+                    "COPY users (user_id, name, offerta, rights, subscription) FROM STDIN"
+                ) as copy:
+                    for uid in user_ids:
+                        if uid == root_user_id:
+                            continue
+                        copy.write_row((uid, name_of[uid], True, "user", True))
+
+            # 2. Upsert owner referral row
+            o_hist = json.dumps(rank_history[root_user_id])
+            o_bal_int = int(wallet_balance[root_user_id].quantize(Decimal("1")))
+            existing_owner = conn.execute(
+                "SELECT id FROM referral WHERE user_id = %s LIMIT 1",
+                (root_user_id,),
+            ).fetchone()
+            if existing_owner:
+                conn.execute(
+                    """
+                    UPDATE referral
+                    SET referrer_id = %s,
+                        points = 0,
+                        group_points = 0,
+                        lgo = %s,
+                        sgo = %s,
+                        sop = %s,
+                        nso = %s,
+                        status = %s,
+                        last_status = %s,
+                        potential_status = %s,
+                        locked_min_rank = %s,
+                        rank_history = %s::jsonb,
+                        was_director_prev_month = %s,
+                        ever_director = %s,
+                        balance = %s
+                    WHERE user_id = %s
+                    """,
+                    (
+                        root_user_id,
+                        last_lgo_of.get(root_user_id, 0),
+                        last_sgo_of.get(root_user_id, 0),
+                        last_sop_of.get(root_user_id, 0),
+                        nso_of[root_user_id],
+                        prev_rank[root_user_id],
+                        last_rank[root_user_id],
+                        prev_rank[root_user_id],
+                        locked_min_rank[root_user_id],
+                        o_hist,
+                        was_dir_prev[root_user_id],
+                        ever_dir[root_user_id],
+                        o_bal_int,
+                        root_user_id,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO referral (
+                        user_id, link, referrer_id, points, group_points, lgo, sgo, sop, nso,
+                        status, last_status, potential_status, locked_min_rank, rank_history,
+                        was_director_prev_month, ever_director, balance
+                    )
+                    VALUES (%s, %s, %s, 0, 0, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)
+                    """,
+                    (
+                        root_user_id,
+                        str(root_user_id),
+                        root_user_id,
+                        last_lgo_of.get(root_user_id, 0),
+                        last_sgo_of.get(root_user_id, 0),
+                        last_sop_of.get(root_user_id, 0),
+                        nso_of[root_user_id],
+                        prev_rank[root_user_id],
+                        last_rank[root_user_id],
+                        prev_rank[root_user_id],
+                        locked_min_rank[root_user_id],
+                        o_hist,
+                        was_dir_prev[root_user_id],
+                        ever_dir[root_user_id],
+                        o_bal_int,
+                    ),
+                )
+
+            # 3. COPY synthetic referral rows
+            with conn.cursor() as cur:
+                with cur.copy(
+                    """
+                    COPY referral (
+                        user_id, link, referrer_id, points, group_points, lgo, sgo, sop, nso,
+                        status, last_status, potential_status, locked_min_rank, rank_history,
+                        was_director_prev_month, ever_director, balance
+                    ) FROM STDIN
+                    """
+                ) as copy:
+                    for uid in user_ids:
+                        if uid == root_user_id:
+                            continue
+                        p = parent_of[uid] if parent_of[uid] is not None else root_user_id
+                        copy.write_row((
+                            uid,
+                            str(uid),
+                            p,
+                            0,
+                            0,
+                            last_lgo_of.get(uid, 0),
+                            last_sgo_of.get(uid, 0),
+                            last_sop_of.get(uid, 0),
+                            nso_of[uid],
+                            prev_rank[uid],
+                            last_rank[uid],
+                            prev_rank[uid],
+                            locked_min_rank[uid],
+                            json.dumps(rank_history[uid]),
+                            was_dir_prev[uid],
+                            ever_dir[uid],
+                            int(wallet_balance[uid].quantize(Decimal("1"))),
+                        ))
+
+            # 4. Upsert owner wallet + COPY synthetic wallets with balance > 0
+            conn.execute(
+                """
+                INSERT INTO coins_wallet (user_id, coins_balance)
+                VALUES (%s, %s)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    coins_balance = EXCLUDED.coins_balance,
+                    updated_at = NOW()
+                """,
+                (root_user_id, wallet_balance[root_user_id]),
+            )
+            with conn.cursor() as cur:
+                with cur.copy(
+                    "COPY coins_wallet (user_id, coins_balance) FROM STDIN"
+                ) as copy:
+                    for uid in user_ids:
+                        if uid == root_user_id:
+                            continue
+                        if wallet_balance[uid] > 0:
+                            copy.write_row((uid, wallet_balance[uid]))
+
+            # 5. Insert owner monthly snapshots, coin_transactions & activity events
+            for o_row in owner_ledger_rows:
+                conn.execute(
+                    """
+                    INSERT INTO referral_monthly_snapshots (
+                        period_key, user_id, prev_rank, earned_rank, new_rank, locked_min_rank,
+                        lo, nso, lgo, sgo, sop,
+                        bonus_part1, bonus_super, bonus_generations, bonus_infinity, bonus_total,
+                        payout_scale
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1.000000)
+                    ON CONFLICT (period_key, user_id) DO UPDATE SET
+                        new_rank = EXCLUDED.new_rank,
+                        locked_min_rank = EXCLUDED.locked_min_rank,
+                        bonus_total = EXCLUDED.bonus_total
+                    """,
+                    (
+                        o_row["period_key"],
+                        root_user_id,
+                        o_row["prev_rank"],
+                        o_row["earned_rank"],
+                        o_row["new_rank"],
+                        o_row["locked_min_rank"],
+                        o_row["lo_paid"],
+                        o_row["nso"],
+                        o_row["lgo"],
+                        o_row["sgo"],
+                        o_row["sop"],
+                        Decimal(o_row["bonus_part1"]),
+                        Decimal(o_row["bonus_super"]),
+                        Decimal(o_row["bonus_generations"]),
+                        Decimal(o_row["bonus_infinity"]),
+                        Decimal(o_row["bonus_total"]),
+                    ),
+                )
+                bt = Decimal(o_row["bonus_total"])
+                if bt > 0:
+                    conn.execute(
+                        """
+                        INSERT INTO coin_transactions (
+                            user_id, type, coins_amount, payment_method, payment_id,
+                            status, description, completed_at
+                        )
+                        VALUES (%s, 'referral_bonus', %s, 'internal', %s, 'completed', %s, NOW())
+                        """,
+                        (
+                            root_user_id,
+                            bt,
+                            f"sim_year:{o_row['period_key']}:{root_user_id}",
+                            f"Бонус {o_row['new_rank']} ({o_row['period_key']})",
+                        ),
+                    )
+                    bal_after = Decimal(o_row["wallet_balance_after"])
+                    conn.execute(
+                        """
+                        INSERT INTO core_activity_events (
+                            event_category, event_name, status, subject_user_id,
+                            amount_coins, balance_before, balance_after,
+                            entity_type, entity_id, idempotency_key, source, metadata
+                        )
+                        VALUES ('referral', 'referral.bonus_paid', 'ok', %s, %s, %s, %s,
+                                'referral_period', %s, %s, 'sim_year', %s::jsonb)
+                        """,
+                        (
+                            root_user_id,
+                            bt,
+                            bal_after - bt,
+                            bal_after,
+                            f"{o_row['period_key']}:{root_user_id}",
+                            f"sim_year:{o_row['period_key']}:{root_user_id}",
+                            json.dumps({
+                                "period_key": o_row["period_key"],
+                                "prev_rank": o_row["prev_rank"],
+                                "new_rank": o_row["new_rank"],
+                                "bonus_part1": o_row["bonus_part1"],
+                                "bonus_super": o_row["bonus_super"],
+                                "bonus_generations": o_row["bonus_generations"],
+                                "bonus_infinity": o_row["bonus_infinity"],
+                            }),
+                        ),
+                    )
+
+            for m_row in monthly_rows:
+                conn.execute(
+                    """
+                    INSERT INTO core_activity_events (
+                        event_category, event_name, status, amount_coins,
+                        entity_type, entity_id, source, metadata
+                    )
+                    VALUES ('referral', 'referral.monthly_completed', 'ok', %s,
+                            'referral_period', %s, 'sim_year', %s::jsonb)
+                    """,
+                    (
+                        Decimal(m_row["bonus_paid_coins"]),
+                        m_row["period_key"],
+                        json.dumps({
+                            "total_users": m_row["total_users"],
+                            "paying_users": m_row["paying_users"],
+                            "revenue_coins": m_row["revenue_coins"],
+                            "payout_pct": m_row["payout_pct"],
+                            "payout_capped": m_row["payout_capped"],
+                            "upgrades": m_row["upgrades"],
+                            "downgrades": m_row["downgrades"],
+                            "locks_gained": m_row["locks_gained"],
+                            "owner_rank": m_row["owner_rank"],
+                        }),
+                    ),
+                )
+
+    return {"db_persist_sec": round(time.perf_counter() - pt0, 2), "top_earners_persisted": len(top_earners)}
+
+
 def run_simulation(
     *,
     months: int = 12,
@@ -77,10 +385,12 @@ def run_simulation(
     max_new: int = 18000,
     buy_min: float = 0.50,
     buy_max: float = 0.80,
+    topup_lo_prob: float = 0.0,
     root_user_id: int = 641074145,
     root_name: str = "Юрий Гунько",
     seed: int = 2026,
     max_payout_pct: Decimal = Decimal("78.00"),
+    db_dsn: str = "",
     out_dir: Path,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
@@ -92,11 +402,15 @@ def run_simulation(
     parent_of: dict[int, int | None] = {root_user_id: None}
     name_of: dict[int, str] = {root_user_id: root_name}
     prev_rank: dict[int, str] = {root_user_id: "ASSISTANT"}
+    last_rank: dict[int, str] = {root_user_id: "ASSISTANT"}
     locked_min_rank: dict[int, str] = {root_user_id: "ASSISTANT"}
     rank_history: dict[int, list[str]] = {root_user_id: []}
     was_dir_prev: dict[int, bool] = {root_user_id: False}
     ever_dir: dict[int, bool] = {root_user_id: False}
     nso_of: dict[int, int] = {root_user_id: 0}
+    last_lgo_of: dict[int, int] = {root_user_id: 0}
+    last_sgo_of: dict[int, int] = {root_user_id: 0}
+    last_sop_of: dict[int, int] = {root_user_id: 0}
     wallet_balance: dict[int, Decimal] = {root_user_id: Decimal("0.00")}
     total_donated: dict[int, Decimal] = {root_user_id: Decimal("0.00")}
     total_earned: dict[int, Decimal] = {root_user_id: Decimal("0.00")}
@@ -169,6 +483,7 @@ def run_simulation(
                 parent_of[uid] = parent
                 name_of[uid] = f"SimUser {uid}"
                 prev_rank[uid] = "ASSISTANT"
+                last_rank[uid] = "ASSISTANT"
                 locked_min_rank[uid] = "ASSISTANT"
                 rank_history[uid] = []
                 was_dir_prev[uid] = False
@@ -187,6 +502,15 @@ def run_simulation(
             for uid in user_ids:
                 if uid == root_user_id or rng.random() < buy_rate:
                     cost = RANK_SPECS[prev_rank[uid]].subscription_cost
+                    if topup_lo_prob > 0:
+                        if uid == root_user_id and nso_of[uid] >= 3000 and cost < 100:
+                            cost = 100
+                        elif uid == root_user_id and nso_of[uid] >= 2000 and cost < 40:
+                            cost = 40
+                        elif nso_of[uid] >= 3000 and cost < 70 and rng.random() < topup_lo_prob:
+                            cost = 70
+                        elif nso_of[uid] >= 2000 and cost < 40 and rng.random() < topup_lo_prob:
+                            cost = 40
                     lo_by_uid[uid] = cost
                     paying_users += 1
                     cost_dec = Decimal(cost)
@@ -299,11 +623,15 @@ def run_simulation(
                         "lgo": res["lgo"],
                     })
 
+                last_rank[uid] = pr
                 prev_rank[uid] = nr
                 locked_min_rank[uid] = nl
                 rank_history[uid] = res["rank_history"]
                 was_dir_prev[uid] = res["next_was_director_prev_month"]
                 ever_dir[uid] = res["next_ever_director"]
+                last_lgo_of[uid] = res["lgo"]
+                last_sgo_of[uid] = res["sgo"]
+                last_sop_of[uid] = res["sop"]
 
             active_leaders = new_leaders
 
@@ -532,6 +860,31 @@ def run_simulation(
 
     (out_dir / "summary_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    db_stats: dict[str, Any] = {}
+    if db_dsn:
+        db_stats = _persist_to_db(
+            db_dsn,
+            root_user_id=root_user_id,
+            root_name=root_name,
+            user_ids=user_ids,
+            parent_of=parent_of,
+            name_of=name_of,
+            prev_rank=prev_rank,
+            last_rank=last_rank,
+            locked_min_rank=locked_min_rank,
+            rank_history=rank_history,
+            was_dir_prev=was_dir_prev,
+            ever_dir=ever_dir,
+            nso_of=nso_of,
+            last_lgo_of=last_lgo_of,
+            last_sgo_of=last_sgo_of,
+            last_sop_of=last_sop_of,
+            wallet_balance=wallet_balance,
+            owner_ledger_rows=owner_ledger_rows,
+            monthly_rows=monthly_rows,
+            top_earners=top_earners,
+        )
+
     return {
         "out_dir": str(out_dir),
         "total_users": len(user_ids),
@@ -545,6 +898,7 @@ def run_simulation(
         "total_rank_changes": total_rank_changes,
         "total_owner_transfers": total_owner_transfers,
         "elapsed_sec": elapsed_total,
+        **db_stats,
     }
 
 
@@ -555,10 +909,12 @@ def main() -> int:
     parser.add_argument("--max-new", type=int, default=18000)
     parser.add_argument("--buy-min", type=float, default=0.50)
     parser.add_argument("--buy-max", type=float, default=0.80)
+    parser.add_argument("--topup-lo-prob", type=float, default=0.0)
     parser.add_argument("--root-user-id", type=int, default=641074145)
     parser.add_argument("--root-name", type=str, default="Юрий Гунько")
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--max-payout-pct", type=str, default="78.00")
+    parser.add_argument("--db-dsn", type=str, default="")
     parser.add_argument("--out-dir", type=str, default="")
     args = parser.parse_args()
 
@@ -574,10 +930,12 @@ def main() -> int:
         max_new=args.max_new,
         buy_min=args.buy_min,
         buy_max=args.buy_max,
+        topup_lo_prob=args.topup_lo_prob,
         root_user_id=args.root_user_id,
         root_name=args.root_name,
         seed=args.seed,
         max_payout_pct=Decimal(args.max_payout_pct),
+        db_dsn=args.db_dsn,
         out_dir=out_dir,
     )
     print(json.dumps({k: str(v) if isinstance(v, Decimal) else v for k, v in summary.items()}, ensure_ascii=False, indent=2))

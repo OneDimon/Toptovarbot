@@ -73,15 +73,13 @@ def get_referral_summary(
     balance = int((row.get("balance") if row else 0) or 0)
     invite_link = _build_invite_link(row.get("link") if row else None, user_id)
 
-    direct_rows = repository.list_direct_referrals(conn, user_id)
+    total_direct_count, active_direct_count = repository.count_direct_referrals(conn, user_id)
+    direct_rows = repository.list_direct_referrals(conn, user_id, limit=100)
     direct_referrals: list[DirectReferralDTO] = []
-    active_count = 0
     for item in direct_rows:
         item_points = int(item.get("points") or 0)
         item_group_points = int(item.get("group_points") or 0)
         active = _is_active(item_points, item_group_points)
-        if active:
-            active_count += 1
         direct_referrals.append(
             DirectReferralDTO(
                 user_id=int(item["user_id"]),
@@ -166,9 +164,9 @@ def get_referral_summary(
         is_active_month=is_active_month,
         keep_rank_shortfall=keep_rank_shortfall,
         next_rank_shortfall=next_rank_shortfall,
-        total_direct=len(direct_referrals),
-        active_direct=active_count,
-        inactive_direct=len(direct_referrals) - active_count,
+        total_direct=total_direct_count,
+        active_direct=active_direct_count,
+        inactive_direct=max(0, total_direct_count - active_direct_count),
         next_rank=next_rank,
         direct_referrals=direct_referrals,
     )
@@ -180,6 +178,7 @@ def get_referral_tree(
     actor_user_id: int,
     target_user_id: int | None = None,
     max_level: int = 8,
+    max_nodes: int = 200,
     repo: ReferralRepository | None = None,
 ) -> ReferralTreeResponse:
     repository = repo or ReferralRepository()
@@ -226,7 +225,7 @@ def get_referral_tree(
             children=[],
         )
 
-    rows = repository.get_subtree_rows(conn, root_id, max_level=max_level)
+    rows = repository.get_subtree_rows(conn, root_id, max_level=max_level, max_nodes=max_nodes)
     nodes_by_id: dict[int, ReferralTreeNodeDTO] = {root_id: root_node}
     visited: set[int] = {root_id}
     max_depth = 0
