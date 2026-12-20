@@ -66,10 +66,11 @@ const {
   moveSelection,
   submitSearch,
   selectCategory,
-  handleEnter
+  handleEnter,
+  reset
 } = useCategoryPicker(props, emit)
 
-defineExpose({ submitSearch, query })
+defineExpose({ submitSearch, query, reset })
 </script>
 
 <style scoped src="./CategoryPicker.css"></style>

@@ -121,6 +121,15 @@ export function useCategoryPicker(props, emit) {
     submitSearch()
   }
 
+  function reset() {
+    closeSuggestions()
+    query.value = ''
+    lastSelection = undefined
+    categories.value = []
+    categoryError.value = ''
+    emit('select', null)
+  }
+
   onBeforeUnmount(closeSuggestions)
 
   return {
@@ -140,6 +149,7 @@ export function useCategoryPicker(props, emit) {
     moveSelection,
     submitSearch,
     selectCategory,
-    handleEnter
+    handleEnter,
+    reset
   }
 }

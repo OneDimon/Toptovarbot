@@ -7,24 +7,29 @@
 
     <form class="publish-form" @submit.prevent="submitForm">
       <FormField label="Название товара" required>
-        <input v-model.trim="form.name" type="text" maxlength="100" required :disabled="submitting" />
+        <input v-model.trim="form.name" type="text" maxlength="100" required :disabled="isBusy" />
       </FormField>
 
       <FormField label="Описание" required>
-        <textarea v-model.trim="form.description" maxlength="1000" rows="4" required :disabled="submitting" />
+        <textarea v-model.trim="form.description" maxlength="1000" rows="4" required :disabled="isBusy" />
       </FormField>
 
-      <CategoryPicker id="publish-category" :disabled="submitting" @select="selectedCategory = $event" />
+      <CategoryPicker
+        id="publish-category"
+        ref="categoryPickerRef"
+        :disabled="isBusy"
+        @select="selectedCategory = $event"
+      />
 
       <FormField label="Цена (в рублях, целое число)" required>
-        <input v-model="form.price" type="number" min="0" step="1" required :disabled="submitting" />
+        <input v-model="form.price" type="number" min="0" step="1" required :disabled="isBusy" />
       </FormField>
 
       <PhotoUploadField
         ref="photoFieldRef"
         label="Фото товара"
         required
-        :disabled="submitting"
+        :disabled="isBusy"
         :preview-url="previewUrl"
         :error="photoError"
         @select="pickPhoto"
@@ -32,19 +37,43 @@
         @error="photoError = $event"
       />
 
-      <button type="submit" :disabled="submitting">
-        {{ submitting ? "Публикуем..." : "Опубликовать товар" }}
+      <button type="submit" :disabled="isBusy">
+        {{ submitting ? "Публикуем..." : polling ? "Проверяем публикацию..." : "Опубликовать товар" }}
       </button>
     </form>
 
     <p v-if="errorMessage" class="status-error" role="alert">{{ errorMessage }}</p>
 
-    <div v-if="publishedProduct" class="status-card">
-      <h2>Статус публикации: {{ statusLabel(publishedProduct.publication_status) }}</h2>
-      <p>Товар #{{ publishedProduct.id }}: {{ publishedProduct.name }}</p>
-      <p v-if="publishedProduct.delivery_error" class="status-error">
-        Ошибка доставки: {{ publishedProduct.delivery_error }}
-      </p>
+    <div
+      v-if="publishedProduct"
+      class="status-card"
+      :class="`status-card--${publishedProduct.publication_status === 'published' ? 'published' : publishedProduct.publication_status === 'failed' ? 'failed' : 'queued'}`"
+      :role="publishedProduct.publication_status === 'failed' ? 'alert' : 'status'"
+    >
+      <template v-if="publishedProduct.publication_status === 'published'">
+        <h2>Товар опубликован</h2>
+        <p>Товар #{{ publishedProduct.id }}: {{ publishedProduct.name }}</p>
+        <router-link class="status-card__link" to="/feed">Открыть ленту товаров</router-link>
+      </template>
+
+      <template v-else-if="publishedProduct.publication_status === 'failed'">
+        <h2>Товар не опубликован</h2>
+        <p>Товар #{{ publishedProduct.id }}: {{ publishedProduct.name }}</p>
+        <p class="status-error">Причина: {{ formatDeliveryError(publishedProduct.delivery_error) }}</p>
+      </template>
+
+      <template v-else>
+        <h2>{{ pollTimedOut ? "Товар в очереди на публикацию" : "Проверяем публикацию…" }}</h2>
+        <p>Товар #{{ publishedProduct.id }}: {{ publishedProduct.name }}</p>
+        <button
+          v-if="pollTimedOut"
+          type="button"
+          class="status-card__retry"
+          @click="recheckStatus"
+        >
+          Проверить статус
+        </button>
+      </template>
     </div>
   </section>
 </template>
@@ -58,13 +87,18 @@ import { usePublishProduct } from "./usePublishProduct";
 const {
   form,
   selectedCategory,
+  categoryPickerRef,
   photoFieldRef,
   previewUrl,
   photoError,
   submitting,
+  polling,
+  pollTimedOut,
+  isBusy,
   errorMessage,
   publishedProduct,
-  statusLabel,
+  formatDeliveryError,
+  recheckStatus,
   pickPhoto,
   clearPhoto,
   submitForm,
