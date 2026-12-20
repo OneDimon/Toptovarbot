@@ -3,6 +3,7 @@ import os
 from psycopg import Connection
 
 from core.errors import CoreError
+from core.referral.coral_rules import RANK_SPECS, is_director_rank
 from core.referral.repository import ReferralRepository
 from core.referral.schemas import (
     DirectReferralDTO,
@@ -27,6 +28,30 @@ def _is_active(points: int | None, group_points: int | None) -> bool:
     return (points or 0) > 0 or (group_points or 0) > 0
 
 
+def _count_director_branches(
+    conn: Connection,
+    repository: ReferralRepository,
+    user_id: int,
+) -> int:
+    rows = repository.get_subtree_rows(conn, user_id, max_level=8)
+    branch_root_by_uid: dict[int, int] = {}
+    dir_branch_roots: set[int] = set()
+    for item in rows:
+        uid = int(item["user_id"])
+        ref_id = int(item["referrer_id"]) if item.get("referrer_id") is not None else None
+        lvl = int(item.get("level") or 1)
+        if lvl == 1 or ref_id == user_id:
+            branch_root = uid
+        else:
+            branch_root = branch_root_by_uid.get(ref_id or 0, uid)
+        branch_root_by_uid[uid] = branch_root
+        item_status = str(item.get("status") or "ASSISTANT")
+        item_points = int(item.get("points") or 0)
+        if is_director_rank(item_status) and item_points >= 70:
+            dir_branch_roots.add(branch_root)
+    return len(dir_branch_roots)
+
+
 def get_referral_summary(
     conn: Connection,
     user_id: int,
@@ -40,6 +65,11 @@ def get_referral_summary(
     points = int((row.get("points") if row else 0) or 0)
     group_points = int((row.get("group_points") if row else 0) or 0)
     sop = int((row.get("sop") if row else 0) or 0)
+    nso = int((row.get("nso") if row else 0) or 0)
+    lgo = int((row.get("lgo") if row else 0) or 0)
+    sgo = int((row.get("sgo") if row else 0) or 0)
+    locked_min_rank = str((row.get("locked_min_rank") if row else None) or "ASSISTANT")
+    nso_effective = nso if nso > 0 else sop
     balance = int((row.get("balance") if row else 0) or 0)
     invite_link = _build_invite_link(row.get("link") if row else None, user_id)
 
@@ -66,16 +96,55 @@ def get_referral_summary(
             )
         )
 
+    cur_cfg = repository.get_rank_config(conn, status)
+    spec = RANK_SPECS.get(status, RANK_SPECS["ASSISTANT"])
+    min_lo_month = int(cur_cfg["min_lo_month"]) if cur_cfg is not None else spec.min_lo_month
+    month_subscription_cost = (
+        int(cur_cfg["subscription_cost"]) if cur_cfg is not None else spec.subscription_cost
+    )
+    min_lgo_month = int(cur_cfg["min_lgo_month"]) if cur_cfg is not None else spec.min_lgo_month
+    min_nso_cur = int(cur_cfg["min_nso"]) if cur_cfg is not None else spec.min_nso
+    min_dir_branches_cur = (
+        int(cur_cfg.get("min_director_branches") or 0)
+        if cur_cfg is not None
+        else spec.min_director_branches
+    )
+    is_active_month = (
+        _is_active(points, group_points) if status == "ASSISTANT" else points >= min_lo_month
+    )
+
     next_rank_row = repository.get_next_rank(conn, status)
+    next_br_req = int(next_rank_row.get("min_director_branches") or 0) if next_rank_row else 0
+    dir_branches_count = 0
+    if has_record and (min_dir_branches_cur > 0 or next_br_req > 0):
+        dir_branches_count = _count_director_branches(conn, repository, user_id)
+
+    keep_rank_shortfall = {
+        "lo_remaining": max(0, min_lo_month - points),
+        "lgo_remaining": max(0, min_lgo_month - lgo) if min_lgo_month > 0 else 0,
+        "nso_remaining": max(0, min_nso_cur - nso_effective),
+        "branches_remaining": max(0, min_dir_branches_cur - dir_branches_count),
+    }
+
     next_rank: NextRankDTO | None = None
+    next_rank_shortfall: dict[str, int] | None = None
     if next_rank_row is not None:
         min_nso = int(next_rank_row["min_nso"])
+        nso_remaining = max(0, min_nso - nso_effective)
         next_rank = NextRankDTO(
             rank_name=str(next_rank_row["rank_name"]),
             min_nso=min_nso,
-            nso_remaining=max(0, min_nso - sop),
+            nso_remaining=nso_remaining,
             subscription_cost=int(next_rank_row["subscription_cost"]),
         )
+        next_lo_req = int(next_rank_row.get("min_lo_month") or 0)
+        next_lgo_req = int(next_rank_row.get("min_lgo_month") or 0)
+        next_rank_shortfall = {
+            "lo_remaining": max(0, next_lo_req - points),
+            "lgo_remaining": max(0, next_lgo_req - lgo) if next_lgo_req > 0 else 0,
+            "nso_remaining": nso_remaining,
+            "branches_remaining": max(0, next_br_req - dir_branches_count),
+        }
 
     return ReferralSummaryDTO(
         user_id=user_id,
@@ -88,6 +157,15 @@ def get_referral_summary(
         points=points,
         group_points=group_points,
         sop=sop,
+        nso=nso,
+        lgo=lgo,
+        sgo=sgo,
+        locked_min_rank=locked_min_rank,
+        min_lo_month=min_lo_month,
+        month_subscription_cost=month_subscription_cost,
+        is_active_month=is_active_month,
+        keep_rank_shortfall=keep_rank_shortfall,
+        next_rank_shortfall=next_rank_shortfall,
         total_direct=len(direct_referrals),
         active_direct=active_count,
         inactive_direct=len(direct_referrals) - active_count,

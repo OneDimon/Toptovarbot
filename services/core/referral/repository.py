@@ -15,6 +15,13 @@ class ReferralRepository:
                     r.points,
                     r.group_points,
                     r.sop,
+                    COALESCE(r.nso, 0) AS nso,
+                    COALESCE(r.lgo, 0) AS lgo,
+                    COALESCE(r.sgo, 0) AS sgo,
+                    COALESCE(r.locked_min_rank, 'ASSISTANT') AS locked_min_rank,
+                    COALESCE(r.rank_history, '[]'::jsonb) AS rank_history,
+                    COALESCE(r.was_director_prev_month, FALSE) AS was_director_prev_month,
+                    COALESCE(r.ever_director, FALSE) AS ever_director,
                     r.status,
                     r.last_status,
                     r.balance,
@@ -71,6 +78,24 @@ class ReferralRepository:
             )
             return list(cur.fetchall())
 
+    def get_rank_config(self, conn: Connection, rank_name: str) -> dict[str, Any] | None:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT rank_name, min_nso, min_lo_month, min_lgo_month,
+                       subscription_cost, sort_order,
+                       min_director_branches, min_master_branches,
+                       min_directors_in_gens, directors_gen_depth,
+                       alt_directors_in_gens, alt_min_sop,
+                       is_director_rank, is_master_rank
+                FROM rank_config
+                WHERE rank_name = %s
+                LIMIT 1
+                """,
+                (rank_name,),
+            )
+            return cur.fetchone()
+
     def get_next_rank(self, conn: Connection, current_status: str) -> dict[str, Any] | None:
         with conn.cursor() as cur:
             cur.execute(
@@ -87,7 +112,8 @@ class ReferralRepository:
                 return None
             cur.execute(
                 """
-                SELECT rank_name, min_nso, subscription_cost
+                SELECT rank_name, min_nso, min_lo_month, min_lgo_month,
+                       subscription_cost, min_director_branches, min_master_branches
                 FROM rank_config
                 WHERE sort_order > %s
                 ORDER BY sort_order ASC

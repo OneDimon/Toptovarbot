@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class NextRankDTO(BaseModel):
@@ -31,11 +31,36 @@ class ReferralSummaryDTO(BaseModel):
     points: int = 0
     group_points: int = 0
     sop: int = 0
+    nso: int = 0
+    lgo: int = 0
+    sgo: int = 0
+    locked_min_rank: str = "ASSISTANT"
+    min_lo_month: int = 0
+    month_subscription_cost: int = 20
+    is_active_month: bool = False
+    keep_rank_shortfall: dict[str, int] | None = None
+    next_rank_shortfall: dict[str, int] | None = None
     total_direct: int = 0
     active_direct: int = 0
     inactive_direct: int = 0
     next_rank: NextRankDTO | None = None
     direct_referrals: list[DirectReferralDTO] = []
+
+
+class MonthlyRunRequest(BaseModel):
+    period_key: str = Field(..., min_length=1, max_length=32)
+
+
+class MonthlyRunResponse(BaseModel):
+    period_key: str
+    processed: int
+    total_lo: int = 0
+    total_bonus: float
+    payout_capped: bool = False
+    payout_scale: float = 1.0
+    self_alerts_count: int = 0
+    upline_alerts_count: int = 0
+    idempotent_replay: bool = False
 
 
 class ReferralTreeNodeDTO(BaseModel):

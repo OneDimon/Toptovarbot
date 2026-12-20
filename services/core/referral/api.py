@@ -2,8 +2,14 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session
+from core.referral.monthly import run_monthly_referral_calculation
 from core.referral.operations import get_referral_summary, get_referral_tree
-from core.referral.schemas import ReferralSummaryDTO, ReferralTreeResponse
+from core.referral.schemas import (
+    MonthlyRunRequest,
+    MonthlyRunResponse,
+    ReferralSummaryDTO,
+    ReferralTreeResponse,
+)
 
 public_router = APIRouter(prefix="/api/v1/referral", tags=["referral"])
 internal_router = APIRouter(
@@ -45,3 +51,13 @@ def internal_get_referral_summary(
 ) -> ReferralSummaryDTO:
     with request.app.state.db_pool.connection() as conn:
         return get_referral_summary(conn, user_id)
+
+
+@internal_router.post("/monthly-run", response_model=MonthlyRunResponse)
+def internal_run_monthly_referral(
+    payload: MonthlyRunRequest,
+    request: Request,
+) -> MonthlyRunResponse:
+    with request.app.state.db_pool.connection() as conn:
+        result = run_monthly_referral_calculation(conn, period_key=payload.period_key)
+        return MonthlyRunResponse.model_validate(result)

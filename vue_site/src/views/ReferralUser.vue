@@ -64,14 +64,49 @@
             {{ summary.total_direct }} ({{ summary.active_direct }} акт. / {{ summary.inactive_direct }} неакт.)
           </strong>
         </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">НСО (накоп.)</span>
+          <strong class="tt-metric__value">{{ summary.nso ?? summary.sop }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">ЛГО</span>
+          <strong class="tt-metric__value">{{ summary.lgo ?? 0 }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">СГО</span>
+          <strong class="tt-metric__value">{{ summary.sgo ?? 0 }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">Несгораемое звание</span>
+          <strong class="tt-metric__value">{{ summary.locked_min_rank || 'ASSISTANT' }}</strong>
+        </article>
       </section>
 
-      <section v-if="summary?.next_rank" class="tt-card tt-next-rank">
-        <h2>Прогресс до статуса {{ summary.next_rank.rank_name }}</h2>
-        <p>
+      <section
+        v-if="summary?.next_rank || summary?.keep_rank_shortfall || summary?.next_rank_shortfall"
+        class="tt-card tt-next-rank"
+      >
+        <h2 v-if="summary.next_rank">Прогресс до статуса {{ summary.next_rank.rank_name }}</h2>
+        <h2 v-else>Условия звания</h2>
+        <p v-if="summary.next_rank">
           Порог НСО: <strong>{{ summary.next_rank.min_nso }}</strong> ·
           Осталось набрать: <strong>{{ summary.next_rank.nso_remaining }}</strong>
         </p>
+        <p v-if="summary.keep_rank_shortfall" class="tt-shortfall">
+          Для сохранения звания ({{ summary.status }}): осталось
+          ЛО <strong>{{ summary.keep_rank_shortfall.lo_remaining ?? 0 }}</strong> ·
+          ЛГО <strong>{{ summary.keep_rank_shortfall.lgo_remaining ?? 0 }}</strong> ·
+          НСО <strong>{{ summary.keep_rank_shortfall.nso_remaining ?? 0 }}</strong>
+        </p>
+        <p v-if="summary.next_rank_shortfall" class="tt-shortfall">
+          До следующего звания: осталось
+          ЛО <strong>{{ summary.next_rank_shortfall.lo_remaining ?? 0 }}</strong> ·
+          ЛГО <strong>{{ summary.next_rank_shortfall.lgo_remaining ?? 0 }}</strong> ·
+          НСО <strong>{{ summary.next_rank_shortfall.nso_remaining ?? 0 }}</strong>
+        </p>
+        <div v-if="summary.keep_rank_shortfall || summary.next_rank_shortfall" class="tt-next-rank__actions">
+          <router-link to="/subscription" class="tt-link-btn">Добрать ЛО / Продлить подписку</router-link>
+        </div>
       </section>
 
       <section v-if="summary" class="tt-card">
