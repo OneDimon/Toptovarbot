@@ -905,3 +905,39 @@ def test_tc_6_7_stress_1500_users_12_months_and_db_idempotency() -> None:
         ).fetchone()["cnt"]
         assert bal2 == bal1
         assert tx_cnt2 == tx_cnt1
+
+
+def test_simulator_script_generates_reconciled_logs(tmp_path) -> None:
+    import importlib.util
+    from pathlib import Path
+
+    sim_path = Path(__file__).resolve().parents[3] / "qa" / "simulate_referral_year.py"
+    spec = importlib.util.spec_from_file_location("simulate_referral_year", sim_path)
+    assert spec is not None and spec.loader is not None
+    sim = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sim)
+
+    out_dir = tmp_path / "sim_out"
+    summary = sim.run_simulation(
+        months=3,
+        min_new=60,
+        max_new=80,
+        buy_min=0.50,
+        buy_max=0.80,
+        root_user_id=641074145,
+        seed=42,
+        out_dir=out_dir,
+    )
+    assert summary["reconciled"] is True
+    assert summary["cum_payout"] <= summary["cum_revenue"] * Decimal("0.78")
+    for fname in (
+        "summary_report.md",
+        "monthly_summary.csv",
+        "rank_distribution.csv",
+        "rank_changes.csv",
+        "owner_641074145_ledger.csv",
+        "owner_bonus_transfers.csv",
+        "user_balances_final.csv",
+        "events.jsonl",
+    ):
+        assert (out_dir / fname).is_file(), f"Missing {fname}"
