@@ -20,6 +20,7 @@ import NotFoundView from '../views/NotFoundView.vue'
 import ReferralUser from '../views/ReferralUser.vue'
 import WalletView from '../features/wallet/WalletView.vue'
 import SubscriptionView from '../features/subscription/SubscriptionView.vue'
+import NotificationsView from '../features/notifications/NotificationsView.vue'
 import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
 import ProductFeedView from '../features/feed/ProductFeedView.vue'
 
@@ -89,6 +90,12 @@ const routes = [
     path: '/subscription',
     name: 'Subscription',
     component: SubscriptionView,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/notifications',
+    name: 'Notifications',
+    component: NotificationsView,
     meta: { requiresAuth: true }
   },
   {

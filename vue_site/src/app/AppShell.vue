@@ -2,12 +2,35 @@
   <div class="tt-shell" :class="{ 'tt-shell--keyboard': isKeyboardOpen }">
     <header v-if="showNav" class="tt-header">
       <router-link to="/" class="tt-brand">Toptovar</router-link>
-      <nav class="tt-desktop-nav" aria-label="Основная навигация">
-        <router-link to="/" class="tt-nav-link" exact-active-class="is-active">Кабинет</router-link>
-        <router-link to="/feed" class="tt-nav-link" active-class="is-active">Лента</router-link>
-        <router-link to="/profile" class="tt-nav-link" active-class="is-active">Настройки</router-link>
-        <router-link to="/about" class="tt-nav-link" active-class="is-active">О сервисе</router-link>
-      </nav>
+      <div class="tt-header__right">
+        <nav class="tt-desktop-nav" aria-label="Основная навигация">
+          <router-link to="/" class="tt-nav-link" exact-active-class="is-active">Кабинет</router-link>
+          <router-link to="/feed" class="tt-nav-link" active-class="is-active">Лента</router-link>
+          <router-link to="/profile" class="tt-nav-link" active-class="is-active">Настройки</router-link>
+          <router-link to="/about" class="tt-nav-link" active-class="is-active">О сервисе</router-link>
+        </nav>
+        <router-link
+          to="/notifications"
+          class="tt-bell-link"
+          active-class="is-active"
+          aria-label="Уведомления"
+        >
+          <svg
+            class="tt-bell-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span v-if="unreadCount > 0" class="tt-bell-badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+        </router-link>
+      </div>
     </header>
 
     <main class="tt-main">
@@ -32,7 +55,7 @@
 <script setup>
 import { useAppShell } from './useAppShell'
 
-const { showNav, isKeyboardOpen } = useAppShell()
+const { showNav, isKeyboardOpen, unreadCount } = useAppShell()
 </script>
 
 <style scoped src="./AppShell.css"></style>

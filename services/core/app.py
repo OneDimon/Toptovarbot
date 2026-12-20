@@ -32,6 +32,8 @@ from core.referral.api import public_router as referral_public_router
 from core.subscription.api import internal_router as subscription_internal_router
 from core.subscription.api import public_router as subscription_public_router
 from core.activity_log.api import public_router as activity_log_public_router
+from core.notifications.api import internal_router as notifications_internal_router
+from core.notifications.api import public_router as notifications_public_router
 
 
 class HealthResponse(BaseModel):
@@ -83,6 +85,8 @@ def create_app(db_pool: DatabasePool | None = None) -> FastAPI:
     app.include_router(subscription_public_router)
     app.include_router(subscription_internal_router)
     app.include_router(activity_log_public_router)
+    app.include_router(notifications_public_router)
+    app.include_router(notifications_internal_router)
 
     @app.get("/api/v1/health", response_model=HealthResponse, tags=["health"])
     def public_health() -> HealthResponse:

@@ -1,6 +1,11 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { sessionState } from '../shared/session'
+import {
+  unreadCount,
+  refreshUnreadCount,
+  setUnreadCount
+} from '../features/notifications/notificationsStore'
 
 export function useAppShell() {
   const route = useRoute()
@@ -10,6 +15,18 @@ export function useAppShell() {
     if (route.meta && route.meta.hideNav) return false
     return Boolean(sessionState.user)
   })
+
+  watch(
+    [showNav, () => route.fullPath],
+    () => {
+      if (showNav.value) {
+        refreshUnreadCount()
+      } else {
+        setUnreadCount(0)
+      }
+    },
+    { immediate: true }
+  )
 
   let baseHeight = typeof window !== 'undefined' ? window.innerHeight : 0
 
@@ -64,6 +81,7 @@ export function useAppShell() {
 
   return {
     showNav,
-    isKeyboardOpen
+    isKeyboardOpen,
+    unreadCount
   }
 }

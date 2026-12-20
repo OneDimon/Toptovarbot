@@ -13,9 +13,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 12px 16px;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
+}
+
+.tt-header__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 
 .tt-brand {
@@ -23,6 +31,55 @@
   font-weight: 700;
   color: #0f172a;
   text-decoration: none;
+  flex-shrink: 0;
+}
+
+.tt-bell-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  color: #475569;
+  text-decoration: none;
+  border-radius: 10px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.tt-bell-link:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.tt-bell-link.is-active {
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.tt-bell-icon {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.tt-bell-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #ffffff;
+  pointer-events: none;
 }
 
 .tt-desktop-nav {
