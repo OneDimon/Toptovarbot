@@ -499,11 +499,11 @@ def test_tc_3_3_photo_proxy_sources_and_security(client) -> None:
         assert resp_bad.status_code == 404, f"Expected 404 for {bad_path!r}, got {resp_bad.status_code}"
 
     # SEC: seller location photo (namespace 'seller/') cannot be fetched via /products/{id}/photo
-    _login(tc, SELLER_A)
+    headers_a2 = _login(tc, SELLER_A)
     up_loc = tc.post(
         "/api/v1/seller/location/photo",
         files={"file": ("loc.jpg", jpg_bytes, "image/jpeg")},
-        headers=headers_a,
+        headers=headers_a2,
     )
     assert up_loc.status_code == 200
     with psycopg.connect(_test_dsn()) as conn:
