@@ -118,3 +118,23 @@ class SurveyResultsResponse(BaseModel):
 class OutboxProcessResponse(BaseModel):
     processed_count: int
     events: list[dict[str, Any]]
+
+
+class BuyerSurveyHistoryItem(BaseModel):
+    id: int
+    category_id: int | None = None
+    category_name: str | None = None
+    product_name: str
+    photo_url: str | None = None
+    status: str
+    result_hash: str
+    assigned_sellers_count: int = 0
+    answered_count: int = 0
+    created_at: datetime
+    expires_at: datetime | None = None
+    is_expired: bool = False
+
+
+class BuyerSurveyHistoryResponse(BaseModel):
+    total: int = 0
+    items: list[BuyerSurveyHistoryItem] = Field(default_factory=list)

@@ -35,6 +35,7 @@ const actions = {
       liveBadge: 'ОНЛАЙН',
       liveHint: 'ответы по цене и наличию здесь и сейчас'
     },
+    { to: '/surveys/history', label: 'Мои опросы' },
     { to: '/deliveries', label: 'Заявки на отгрузку' }
   ],
   seller: [

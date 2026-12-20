@@ -560,3 +560,115 @@ def test_tov035_survey_ttl_notifications_seller_photo_and_bot_push(
     assert sent_calls[0]["json"]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == (
         "https://toptovar.example/seller/requests"
     )
+
+
+def test_tov035_buyer_survey_history_and_isolation(client: TestClient) -> None:
+    buyer_id = 990000000401
+    other_buyer_id = 990000000402
+    seller_id = 990000000403
+
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute(
+            """
+            INSERT INTO users (user_id, city, tfone, offerta, organization, active_role, rights)
+            VALUES (%s, 'Москва', '+12025550123', TRUE, 'Тест Опт', 'seller', 'user')
+            ON CONFLICT (user_id) DO UPDATE SET
+                city = EXCLUDED.city,
+                tfone = EXCLUDED.tfone,
+                offerta = EXCLUDED.offerta,
+                organization = EXCLUDED.organization
+            """,
+            (seller_id,),
+        )
+        if conn.execute("SELECT 1 FROM location WHERE user_id = %s LIMIT 1", (seller_id,)).fetchone() is None:
+            conn.execute(
+                """
+                INSERT INTO location (user_id, name_of_place, address, photo)
+                VALUES (%s, 'ТЦ Тест', 'ул. Тестовая, 1', 'https://example.com/loc.jpg')
+                """,
+                (seller_id,),
+            )
+        if conn.execute("SELECT 1 FROM contacts WHERE user_id = %s LIMIT 1", (seller_id,)).fetchone() is None:
+            conn.execute(
+                """
+                INSERT INTO contacts (user_id, contacts_type, contacts)
+                VALUES (%s, 'telegram', '@test_seller_history')
+                """,
+                (seller_id,),
+            )
+
+    buyer_csrf = _login_buyer(client, buyer_id=buyer_id)
+    buyer_headers = {"X-TT-CSRF": buyer_csrf}
+    photo_url = _upload_survey_photo(client, buyer_headers)
+
+    active_resp = client.post(
+        "/api/v1/surveys",
+        headers=buyer_headers,
+        json={
+            "product_name": "Товар история Active",
+            "category_name": "Обувь",
+            "photo_url": photo_url,
+            "status": "active",
+            "seller_ids": [seller_id],
+        },
+    )
+    assert active_resp.status_code == 200
+    active_survey = active_resp.json()
+
+    draft_resp = client.post(
+        "/api/v1/surveys",
+        headers=buyer_headers,
+        json={
+            "product_name": "Товар история Draft",
+            "category_name": "Обувь",
+            "photo_url": photo_url,
+            "status": "draft",
+        },
+    )
+    assert draft_resp.status_code == 200
+    draft_survey = draft_resp.json()
+
+    # Продавец отвечает на active-опрос
+    seller_login = client.post(
+        "/api/v1/auth/telegram-webapp",
+        json={"init_data": build_init_data(user_id=seller_id, bot_token=BOT_TOKEN)},
+    )
+    assert seller_login.status_code == 200
+    seller_headers = {"X-TT-CSRF": seller_login.cookies["tt_csrf"]}
+    reqs = client.get("/api/v1/surveys/seller/requests", params={"status": "pending"}).json()
+    assert len(reqs) == 1
+    respond = client.post(
+        f"/api/v1/surveys/assignments/{reqs[0]['assignment_id']}/respond",
+        headers=seller_headers,
+        json={"response_type": "out_of_stock"},
+    )
+    assert respond.status_code == 200
+
+    # POS: покупатель видит оба опроса, у active 1/1, у draft 0/0
+    _login_buyer(client, buyer_id=buyer_id)
+    history_all = client.get("/api/v1/surveys/my")
+    assert history_all.status_code == 200
+    data_all = history_all.json()
+    assert data_all["total"] == 2
+    assert len(data_all["items"]) == 2
+    by_id = {item["id"]: item for item in data_all["items"]}
+    assert by_id[active_survey["id"]]["assigned_sellers_count"] == 1
+    assert by_id[active_survey["id"]]["answered_count"] == 1
+    assert by_id[active_survey["id"]]["is_expired"] is False
+    assert by_id[active_survey["id"]]["expires_at"] is not None
+    assert by_id[draft_survey["id"]]["assigned_sellers_count"] == 0
+    assert by_id[draft_survey["id"]]["answered_count"] == 0
+
+    # POS: фильтр status=active возвращает только активный (total=1)
+    history_active = client.get("/api/v1/surveys/my", params={"status": "active"})
+    assert history_active.status_code == 200
+    data_active = history_active.json()
+    assert data_active["total"] == 1
+    assert len(data_active["items"]) == 1
+    assert data_active["items"][0]["id"] == active_survey["id"]
+
+    # SEC: другой покупатель не видит чужие опросы
+    _login_buyer(client, buyer_id=other_buyer_id)
+    history_other = client.get("/api/v1/surveys/my")
+    assert history_other.status_code == 200
+    assert history_other.json() == {"total": 0, "items": []}

@@ -431,3 +431,41 @@ def mark_survey_notified(
                 """,
                 (now, now, survey_id),
             )
+
+
+def list_buyer_surveys(
+    conn: psycopg.Connection[Any],
+    *,
+    buyer_id: int,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[int, list[dict[str, Any]]]:
+    where_sql = "WHERE s.buyer_id = %s"
+    params: list[Any] = [buyer_id]
+    clean_status = (status or "").strip()
+    if clean_status and clean_status != "all":
+        where_sql += " AND s.status = %s"
+        params.append(clean_status)
+
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"SELECT COUNT(*) AS cnt FROM core_surveys s {where_sql}",
+            tuple(params),
+        )
+        total = int(cur.fetchone()["cnt"])
+        cur.execute(
+            f"""
+            SELECT s.id, s.category_id, s.category_name, s.product_name, s.photo_url,
+                   s.status, s.result_hash, s.created_at, s.final_notified_at,
+                   (SELECT COUNT(*) FROM core_survey_assignments a WHERE a.survey_id = s.id) AS assigned_sellers_count,
+                   (SELECT COUNT(*) FROM core_survey_responses r WHERE r.survey_id = s.id) AS answered_count
+            FROM core_surveys s
+            {where_sql}
+            ORDER BY s.id DESC
+            LIMIT %s OFFSET %s
+            """,
+            (*params, limit, offset),
+        )
+        rows = cur.fetchall()
+    return total, [dict(r) for r in rows]

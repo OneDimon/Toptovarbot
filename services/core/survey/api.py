@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, UploadFile
+from fastapi import APIRouter, Depends, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
@@ -13,6 +13,7 @@ from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.survey.operations import (
     cancel_survey,
     create_survey,
+    get_buyer_surveys,
     get_seller_pending_count,
     get_seller_requests,
     get_survey_results,
@@ -20,6 +21,7 @@ from core.survey.operations import (
     respond_to_assignment,
 )
 from core.survey.schemas import (
+    BuyerSurveyHistoryResponse,
     SurveyPhotoUpload,
     CreateSurveyRequest,
     OutboxProcessResponse,
@@ -140,6 +142,26 @@ def public_create_survey(
             raise CoreError("invalid_photo", "Фото не найдено или не принадлежит пользователю", status_code=422)
         payload = payload.model_copy(update={"photo_url": SURVEY_PHOTO_PREFIX + str(media_id)})
         return create_survey(conn, buyer_id=session.user_id, payload=payload)
+
+
+@public_router.get("/my", response_model=BuyerSurveyHistoryResponse)
+def public_buyer_surveys(
+    request: Request,
+    status: str | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: SessionUser = Depends(get_current_session),
+) -> BuyerSurveyHistoryResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        return get_buyer_surveys(
+            conn,
+            buyer_id=session.user_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+        )
 
 
 @public_router.post(

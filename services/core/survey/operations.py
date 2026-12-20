@@ -9,6 +9,8 @@ from core.errors import CoreError
 from core.notifications import repository as notifications_repository
 from core.survey import repository
 from core.survey.schemas import (
+    BuyerSurveyHistoryItem,
+    BuyerSurveyHistoryResponse,
     CreateSurveyRequest,
     OutboxProcessResponse,
     SellerAssignmentItem,
@@ -304,6 +306,51 @@ def get_survey_results(
         total_assignments=total_assignments,
         answered_count=len(responses),
     )
+
+
+def get_buyer_surveys(
+    conn: psycopg.Connection[Any],
+    *,
+    buyer_id: int,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> BuyerSurveyHistoryResponse:
+    now = get_now()
+    total, rows = repository.list_buyer_surveys(
+        conn,
+        buyer_id=buyer_id,
+        status=status,
+        limit=limit,
+        offset=offset,
+    )
+    items: list[BuyerSurveyHistoryItem] = []
+    for r in rows:
+        created_at = r["created_at"]
+        created_at_utc = (
+            created_at
+            if created_at.tzinfo is not None
+            else created_at.replace(tzinfo=timezone.utc)
+        )
+        expires_at = created_at_utc + timedelta(minutes=SURVEY_RESPONSE_WINDOW_MINUTES)
+        is_expired = (now >= expires_at) or (r.get("final_notified_at") is not None)
+        items.append(
+            BuyerSurveyHistoryItem(
+                id=r["id"],
+                category_id=r.get("category_id"),
+                category_name=r.get("category_name"),
+                product_name=r["product_name"],
+                photo_url=r.get("photo_url"),
+                status=r["status"],
+                result_hash=r["result_hash"],
+                assigned_sellers_count=int(r.get("assigned_sellers_count") or 0),
+                answered_count=int(r.get("answered_count") or 0),
+                created_at=created_at,
+                expires_at=expires_at,
+                is_expired=is_expired,
+            )
+        )
+    return BuyerSurveyHistoryResponse(total=total, items=items)
 
 
 def process_survey_outbox(conn: psycopg.Connection[Any]) -> OutboxProcessResponse:
