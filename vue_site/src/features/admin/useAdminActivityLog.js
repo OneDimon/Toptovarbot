@@ -4,7 +4,8 @@ import { apiClient } from '../../shared/api/client'
 const CATEGORY_LABELS = {
   topup: 'Пополнение',
   subscription: 'Подписка',
-  withdrawal: 'Вывод'
+  withdrawal: 'Вывод',
+  referral: 'Рефералка'
 }
 
 const STATUS_LABELS = {

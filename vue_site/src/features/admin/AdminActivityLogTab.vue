@@ -17,6 +17,7 @@
             <option value="topup">Пополнение</option>
             <option value="subscription">Подписка</option>
             <option value="withdrawal">Вывод</option>
+            <option value="referral">Рефералка</option>
           </select>
         </label>
 

@@ -1,6 +1,7 @@
 .tt-referral {
   display: grid;
   gap: 16px;
+  min-width: 0;
 }
 
 .tt-referral__header {
@@ -24,6 +25,7 @@
 .tt-link-btn {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   min-height: 40px;
   padding: 6px 12px;
   border: 1px solid #dbeafe;
@@ -32,15 +34,18 @@
   color: #1e3a8a;
   font-weight: 650;
   text-decoration: none;
+  box-sizing: border-box;
 }
 
 .tt-card {
   display: grid;
   gap: 12px;
+  min-width: 0;
   padding: 16px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
+  box-sizing: border-box;
 }
 
 .tt-invite__row {
@@ -50,22 +55,27 @@
 }
 
 .tt-invite__row input {
-  flex: 1 1 260px;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .tt-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 .tt-metric {
   display: grid;
   gap: 4px;
+  min-width: 0;
   padding: 14px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 14px;
+  box-sizing: border-box;
 }
 
 .tt-metric__label {
@@ -76,12 +86,24 @@
 .tt-metric__value {
   font-size: 18px;
   color: #0f172a;
+  overflow-wrap: anywhere;
 }
 
 .tt-next-rank p,
 .tt-tree-meta {
   margin: 0;
   color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.tt-shortfall {
+  font-size: 14px;
+}
+
+.tt-next-rank__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tt-direct-list {

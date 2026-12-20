@@ -86,6 +86,8 @@ class OutboxWorker:
             return self._deliver_withdrawal_requested(event)
         if event_type == "location_check.decided":
             return self._deliver_location_check_decided(event)
+        if event_type in ("referral.inactivity_alert", "referral.upline_alert"):
+            return self._deliver_referral_alert(event, event_type)
         if event_type != "product.published":
             return "unhandled", f"Unhandled event_type: {event_type}"
 
@@ -268,6 +270,23 @@ class OutboxWorker:
         if comment:
             text += f"\nКомментарий: {comment}"
         return self._send_tg_message(loader_id, text)
+
+    def _deliver_referral_alert(self, event: dict[str, Any], event_type: str) -> tuple[str, str | None]:
+        payload = event.get("payload") or {}
+        user_id = payload.get("user_id")
+        if not user_id:
+            return "failed", f"Missing user_id in {event_type} payload"
+        title = str(payload.get("title") or "").strip()
+        body = str(payload.get("body") or "").strip()
+        if title and body:
+            text = f"{title}\n\n{body}"
+        elif title:
+            text = title
+        elif body:
+            text = body
+        else:
+            text = "Уведомление по реферальной программе"
+        return self._send_tg_message(user_id, text)
 
     def run_once(self, limit: int = 10) -> int:
         events = self.claim_events(limit=limit)

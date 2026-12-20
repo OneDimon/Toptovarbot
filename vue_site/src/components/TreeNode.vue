@@ -10,15 +10,19 @@
             {{ node.active ? 'Активен' : 'Неактивен' }}
           </span>
           <span class="tt-badge tt-badge--status">{{ node.status }}</span>
+          <span v-if="(node.children_count || 0) > 0" class="tt-badge tt-badge--children">
+            Детей: {{ node.children_count }}
+          </span>
         </div>
 
         <button
           v-if="hasChildren"
           type="button"
           class="tt-node__toggle"
+          :disabled="node._loading"
           @click="toggle"
         >
-          {{ expanded ? 'Свернуть' : `Развернуть (${node.children.length})` }}
+          {{ expanded ? 'Свернуть' : `Развернуть (${childrenCount})` }}
         </button>
       </div>
 
@@ -30,13 +34,37 @@
         <span v-if="node.potential_status">Потенциал: {{ node.potential_status }}</span>
       </div>
 
-      <ul v-if="expanded && hasChildren" class="tt-node__children">
+      <p
+        v-if="expanded && node._loading && !(node.children && node.children.length)"
+        class="tt-node__status"
+      >
+        Загрузка…
+      </p>
+      <p v-if="expanded && node._error" class="tt-node__error" role="alert">
+        {{ node._error }}
+      </p>
+
+      <ul v-if="expanded && node.children && node.children.length" class="tt-node__children">
         <TreeNode
           v-for="child in node.children"
           :key="child.user_id"
           :node="child"
+          :depth="depth + 1"
+          :on-load-children="onLoadChildren"
+          :children-limit="childrenLimit"
         />
       </ul>
+
+      <div v-if="expanded && node.has_more_children" class="tt-node__more">
+        <button
+          type="button"
+          class="tt-node__more-btn"
+          :disabled="node._loading"
+          @click="loadMore"
+        >
+          {{ node._loading ? 'Загрузка…' : (remaining > 0 ? `Показать ещё (${remaining})` : 'Показать ещё') }}
+        </button>
+      </div>
     </div>
   </li>
 </template>
@@ -50,13 +78,21 @@ const props = defineProps({
     type: Object,
     required: true
   },
-  defaultExpanded: {
-    type: Boolean,
-    default: false
+  depth: {
+    type: Number,
+    default: 0
+  },
+  onLoadChildren: {
+    type: Function,
+    default: null
+  },
+  childrenLimit: {
+    type: Number,
+    default: 10
   }
 })
 
-const { expanded, hasChildren, toggle } = useTreeNode(props)
+const { expanded, hasChildren, childrenCount, remaining, toggle, loadMore } = useTreeNode(props)
 </script>
 
 <style scoped src="./TreeNode.css"></style>

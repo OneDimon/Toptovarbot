@@ -5,7 +5,9 @@
         v-for="node in treeData"
         :key="node.user_id"
         :node="node"
-        :default-expanded="true"
+        :depth="0"
+        :on-load-children="onLoadChildren"
+        :children-limit="childrenLimit"
       />
     </ul>
     <p v-else class="tt-referral-tree__empty">Дерево рефералов пока пусто.</p>
@@ -20,6 +22,14 @@ defineProps({
   treeData: {
     type: Array,
     default: () => []
+  },
+  onLoadChildren: {
+    type: Function,
+    default: null
+  },
+  childrenLimit: {
+    type: Number,
+    default: 10
   }
 })
 </script>

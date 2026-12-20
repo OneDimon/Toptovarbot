@@ -17,9 +17,19 @@ DAY_PRICE = Decimal("2")
 FALLBACK_MONTH_PRICES = {
     "ASSISTANT": Decimal("20"),
     "STAR_1": Decimal("20"),
-    "STAR_2": Decimal("40"),
-    "STAR_3": Decimal("70"),
+    "STAR_2": Decimal("25"),
+    "STAR_3": Decimal("40"),
     "DIRECTOR": Decimal("70"),
+    "SILVER_DIRECTOR": Decimal("70"),
+    "GOLD_DIRECTOR": Decimal("80"),
+    "EMERALD_DIRECTOR": Decimal("90"),
+    "DIAMOND_DIRECTOR": Decimal("100"),
+    "DIAMOND_PLUS": Decimal("110"),
+    "BRONZE_MASTER": Decimal("120"),
+    "SILVER_MASTER": Decimal("140"),
+    "GOLD_MASTER": Decimal("160"),
+    "PLATINUM_MASTER": Decimal("180"),
+    "STAR_MASTER": Decimal("200"),
 }
 
 
@@ -299,11 +309,12 @@ def purchase_subscription(
                 UPDATE referral r
                 SET points = CASE WHEN r.user_id = %s THEN COALESCE(r.points, 0) + %s ELSE COALESCE(r.points, 0) END,
                     group_points = COALESCE(r.group_points, 0) + %s,
-                    sop = COALESCE(r.sop, 0) + %s
+                    sop = COALESCE(r.sop, 0) + %s,
+                    nso = COALESCE(r.nso, 0) + %s
                 FROM upline u
                 WHERE r.user_id = u.user_id
                 """,
-                (user_id, user_id, pts, pts, pts),
+                (user_id, user_id, pts, pts, pts, pts),
             )
             sponsor_id = ref_row.get("referrer_id")
             if sponsor_id is not None and int(sponsor_id) != user_id:

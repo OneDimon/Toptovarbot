@@ -17,15 +17,8 @@
       <section v-if="summary" class="tt-card tt-invite">
         <h2>Ваша реферальная ссылка</h2>
         <div class="tt-invite__row">
-          <input
-            type="text"
-            readonly
-            :value="summary.invite_link"
-            aria-label="Реферальная ссылка"
-          />
-          <button type="button" @click="copyInviteLink">
-            {{ copied ? 'Скопировано' : 'Скопировать ссылку' }}
-          </button>
+          <input type="text" readonly :value="summary.invite_link" aria-label="Реферальная ссылка" />
+          <button type="button" @click="copyInviteLink">{{ copied ? 'Скопировано' : 'Скопировать ссылку' }}</button>
         </div>
       </section>
 
@@ -60,19 +53,64 @@
         </article>
         <article class="tt-metric">
           <span class="tt-metric__label">Прямые рефералы</span>
-          <strong class="tt-metric__value">
-            {{ summary.total_direct }} ({{ summary.active_direct }} акт. / {{ summary.inactive_direct }} неакт.)
-          </strong>
+          <strong class="tt-metric__value">{{ summary.total_direct }} ({{ summary.active_direct }} акт. / {{ summary.inactive_direct }} неакт.)</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">НСО (накоп.)</span>
+          <strong class="tt-metric__value">{{ summary.nso ?? summary.sop }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">ЛГО</span>
+          <strong class="tt-metric__value">{{ summary.lgo ?? 0 }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">СГО</span>
+          <strong class="tt-metric__value">{{ summary.sgo ?? 0 }}</strong>
+        </article>
+        <article class="tt-metric">
+          <span class="tt-metric__label">Несгораемое звание</span>
+          <strong class="tt-metric__value">{{ summary.locked_min_rank || 'ASSISTANT' }}</strong>
         </article>
       </section>
 
-      <section v-if="summary?.next_rank" class="tt-card tt-next-rank">
-        <h2>Прогресс до статуса {{ summary.next_rank.rank_name }}</h2>
-        <p>
+      <section
+        v-if="summary?.next_rank || summary?.keep_rank_shortfall || summary?.next_rank_shortfall"
+        class="tt-card tt-next-rank"
+      >
+        <h2 v-if="summary.next_rank">Прогресс до статуса {{ summary.next_rank.rank_name }}</h2>
+        <h2 v-else>Условия звания</h2>
+        <p v-if="summary.next_rank">
           Порог НСО: <strong>{{ summary.next_rank.min_nso }}</strong> ·
           Осталось набрать: <strong>{{ summary.next_rank.nso_remaining }}</strong>
         </p>
+        <p v-if="summary.keep_rank_shortfall" class="tt-shortfall">
+          Для сохранения звания ({{ summary.status }}): осталось
+          ЛО <strong>{{ summary.keep_rank_shortfall.lo_remaining ?? 0 }}</strong> ·
+          ЛГО <strong>{{ summary.keep_rank_shortfall.lgo_remaining ?? 0 }}</strong> ·
+          НСО <strong>{{ summary.keep_rank_shortfall.nso_remaining ?? 0 }}</strong>
+        </p>
+        <p v-if="summary.next_rank_shortfall" class="tt-shortfall">
+          До следующего звания: осталось
+          ЛО <strong>{{ summary.next_rank_shortfall.lo_remaining ?? 0 }}</strong> ·
+          ЛГО <strong>{{ summary.next_rank_shortfall.lgo_remaining ?? 0 }}</strong> ·
+          НСО <strong>{{ summary.next_rank_shortfall.nso_remaining ?? 0 }}</strong>
+        </p>
+        <div v-if="summary.keep_rank_shortfall || summary.next_rank_shortfall" class="tt-next-rank__actions">
+          <router-link to="/subscription" class="tt-link-btn">Добрать ЛО / Продлить подписку</router-link>
+        </div>
       </section>
+
+      <ReferralFilterBar
+        v-model:q="q"
+        v-model:status="status"
+        v-model:active="active"
+        v-model:sort="sort"
+        v-model:directLimit="directLimit"
+        v-model:childrenLimit="childrenLimit"
+        :disabled="loading || filtering"
+        @apply="applyFilters"
+        @reset="resetFilters"
+      />
 
       <section v-if="summary" class="tt-card">
         <h2>Прямые рефералы</h2>
@@ -84,16 +122,12 @@
         <ul v-else class="tt-direct-list">
           <li v-for="item in summary.direct_referrals" :key="item.user_id" class="tt-direct-item">
             <div class="tt-direct-item__main">
-              <router-link :to="`/users/${item.user_id}`" class="tt-direct-item__name">
-                {{ item.name }}
-              </router-link>
+              <router-link :to="`/users/${item.user_id}`" class="tt-direct-item__name">{{ item.name }}</router-link>
               <span class="tt-badge" :class="item.active ? 'tt-badge--active' : 'tt-badge--idle'">
                 {{ item.active ? 'Активен' : 'Неактивен' }}
               </span>
               <span class="tt-badge tt-badge--status">{{ item.status }}</span>
-              <span v-if="item.rating_count > 0" class="tt-direct-item__rating">
-                ★ {{ item.rating_avg.toFixed(1) }} ({{ item.rating_count }})
-              </span>
+              <span v-if="item.rating_count > 0" class="tt-direct-item__rating">★ {{ item.rating_avg.toFixed(1) }} ({{ item.rating_count }})</span>
             </div>
             <div class="tt-direct-item__stats">
               <span>ЛО: {{ item.points }}</span>
@@ -109,13 +143,18 @@
         <p v-if="treeMeta" class="tt-tree-meta">
           Участников в дереве: {{ treeMeta.total_nodes }} · Глубина: {{ treeMeta.max_depth }}
         </p>
-        <ReferralTree :treeData="treeData" />
+        <ReferralTree
+          :treeData="treeData"
+          :on-load-children="loadTreeChildren"
+          :children-limit="childrenLimit"
+        />
       </section>
     </template>
   </section>
 </template>
 
 <script setup>
+import ReferralFilterBar from '../components/ReferralFilterBar.vue'
 import ReferralTree from '../components/ReferralTree.vue'
 import LoadingState from '../shared/ui/LoadingState.vue'
 import ErrorState from '../shared/ui/ErrorState.vue'
@@ -123,14 +162,9 @@ import EmptyState from '../shared/ui/EmptyState.vue'
 import { useReferralCabinet } from './useReferralCabinet'
 
 const {
-  loading,
-  error,
-  summary,
-  treeData,
-  treeMeta,
-  copied,
-  loadData,
-  copyInviteLink
+  loading, filtering, error, summary, treeData, treeMeta, copied,
+  q, status, active, sort, directLimit, childrenLimit,
+  loadData, applyFilters, resetFilters, loadTreeChildren, copyInviteLink
 } = useReferralCabinet()
 </script>
 

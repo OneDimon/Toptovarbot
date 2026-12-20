@@ -47,13 +47,21 @@
         <article class="tt-card tt-plan">
           <h2>Подписка на месяц</h2>
           <p class="tt-plan__price">{{ status.month_price }} коинов</p>
-          <p class="tt-muted">Доступ на 30 дней по тарифу вашего ранга ({{ status.rank }}).</p>
+          <p class="tt-muted">
+            Доступ на 30 дней по тарифу вашего ранга ({{ status.rank }}). Потраченные коины засчитываются в ЛО текущего месяца.
+          </p>
           <button
             type="button"
             :disabled="buying"
             @click="buyPlan('month', status.month_price)"
           >
-            {{ buyingPlan === 'month' ? 'Оформляем...' : `Купить за ${status.month_price} коинов` }}
+            {{
+              buyingPlan === 'month'
+                ? 'Оформляем...'
+                : status.active
+                  ? `Добрать ЛО / Продлить подписку за ${status.month_price} коинов`
+                  : `Купить за ${status.month_price} коинов`
+            }}
           </button>
         </article>
       </section>
