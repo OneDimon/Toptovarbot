@@ -9,6 +9,9 @@
       <button type="button" :class="{ active: tab === 'rights' }" @click="tab = 'rights'">
         Выдача прав администратора
       </button>
+      <button type="button" :class="{ active: tab === 'activity' }" @click="tab = 'activity'">
+        Журнал операций
+      </button>
     </div>
 
     <p v-if="forbidden" class="error" role="alert">Доступ только для администраторов.</p>
@@ -34,6 +37,8 @@
         </ul>
       </template>
 
+      <AdminActivityLogTab v-else-if="tab === 'activity'" />
+
       <template v-else>
         <form class="admin-panel__grant" @submit.prevent="grantAdmin">
           <FormField label="Telegram ID пользователя" required>
@@ -55,6 +60,7 @@ import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
 import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
+import AdminActivityLogTab from './AdminActivityLogTab.vue'
 import { useAdminPanel } from './useAdminPanel'
 
 const {

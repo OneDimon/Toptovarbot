@@ -6,6 +6,7 @@ from typing import Any
 
 from psycopg import Connection
 
+from core.activity_log import record_activity_event
 from core.errors import CoreError
 
 MIN_WITHDRAWAL_COINS = Decimal("10")
@@ -131,9 +132,37 @@ def create_withdrawal_request(
         ).fetchone()
         if existing_idem is not None:
             if existing_idem["request_hash"] != request_hash:
+                record_activity_event(
+                    conn,
+                    event_category="withdrawal",
+                    event_name="withdrawal.rejected",
+                    status="rejected",
+                    actor_user_id=user_id,
+                    subject_user_id=user_id,
+                    amount_coins=coins_amount,
+                    entity_type="withdrawal",
+                    idempotency_key=scoped_key[:64],
+                    metadata={"reason": "idempotency_conflict", "wallet_type": wallet_type},
+                    independent=True,
+                )
                 raise CoreError("idempotency_conflict", "Idempotency-Key already used with different payload", 409)
             cached = dict(existing_idem["response_body"])
             cached["idempotent_replay"] = True
+            record_activity_event(
+                conn,
+                event_category="withdrawal",
+                event_name="withdrawal.replay",
+                status="replay",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=coins_amount,
+                amount_rub=cached.get("rub_amount"),
+                entity_type="withdrawal",
+                entity_id=str(cached["id"]) if cached.get("id") is not None else None,
+                idempotency_key=scoped_key[:64],
+                metadata={"wallet_type": wallet_type},
+                independent=True,
+            )
             return cached
 
         conn.execute(
@@ -146,6 +175,21 @@ def create_withdrawal_request(
         ).fetchone()
         balance = Decimal(wallet["coins_balance"]) if wallet else Decimal("0")
         if balance < coins_amount:
+            record_activity_event(
+                conn,
+                event_category="withdrawal",
+                event_name="withdrawal.rejected",
+                status="rejected",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=coins_amount,
+                balance_before=balance,
+                balance_after=balance,
+                entity_type="withdrawal",
+                idempotency_key=scoped_key[:64],
+                metadata={"reason": "insufficient_balance", "wallet_type": wallet_type},
+                independent=True,
+            )
             raise CoreError("insufficient_balance", "Недостаточно коинов на балансе", 409)
 
         rate = _get_rate(conn)
@@ -233,6 +277,23 @@ def create_withdrawal_request(
             VALUES (%s, 'withdrawal.create', %s, 200, %s::jsonb)
             """,
             (scoped_key, request_hash, json.dumps(response)),
+        )
+        record_activity_event(
+            conn,
+            event_category="withdrawal",
+            event_name="withdrawal.requested",
+            status="pending",
+            actor_user_id=user_id,
+            subject_user_id=user_id,
+            amount_coins=coins_amount,
+            amount_rub=rub_amount,
+            balance_before=balance,
+            balance_after=new_balance,
+            entity_type="withdrawal",
+            entity_id=str(req_id),
+            idempotency_key=scoped_key[:64],
+            metadata={"wallet_type": wallet_type},
+            independent=False,
         )
         return response
 
@@ -348,6 +409,24 @@ def resolve_withdrawal_request(
                 "idempotent_replay": True,
             }
         if req["status"] != "pending":
+            record_activity_event(
+                conn,
+                event_category="withdrawal",
+                event_name="withdrawal.rejected",
+                status="rejected",
+                actor_user_id=actor_user_id,
+                subject_user_id=int(req["user_id"]),
+                amount_coins=req["coins_amount"],
+                amount_rub=req["rub_amount"],
+                entity_type="withdrawal",
+                entity_id=str(request_id),
+                metadata={
+                    "reason": "invalid_withdrawal_transition",
+                    "current_status": req["status"],
+                    "decision": decision,
+                },
+                independent=True,
+            )
             raise CoreError(
                 "invalid_withdrawal_transition",
                 f"Заявка уже обработана со статусом {req['status']}",
@@ -386,15 +465,22 @@ def resolve_withdrawal_request(
         if decision == "reject":
             uid = int(req["user_id"])
             amt = Decimal(req["coins_amount"])
-            conn.execute(
+            wallet_before = conn.execute(
+                "SELECT coins_balance FROM coins_wallet WHERE user_id = %s FOR UPDATE",
+                (uid,),
+            ).fetchone()
+            balance_before = Decimal(wallet_before["coins_balance"]) if wallet_before else Decimal("0")
+            updated_wallet = conn.execute(
                 """
                 UPDATE coins_wallet
                 SET coins_balance = coins_balance + %s,
                     updated_at = NOW()
                 WHERE user_id = %s
+                RETURNING coins_balance
                 """,
                 (amt, uid),
-            )
+            ).fetchone()
+            balance_after = Decimal(updated_wallet["coins_balance"]) if updated_wallet else balance_before + amt
             conn.execute(
                 """
                 INSERT INTO coin_transactions (
@@ -411,6 +497,37 @@ def resolve_withdrawal_request(
                     f"wd:{request_id}:refund",
                     comment or f"Возврат по отклонённой заявке #{request_id}",
                 ),
+            )
+            record_activity_event(
+                conn,
+                event_category="withdrawal",
+                event_name="withdrawal.rejected_by_admin",
+                status="ok",
+                actor_user_id=actor_user_id,
+                subject_user_id=uid,
+                amount_coins=req["coins_amount"],
+                amount_rub=req["rub_amount"],
+                balance_before=balance_before,
+                balance_after=balance_after,
+                entity_type="withdrawal",
+                entity_id=str(request_id),
+                metadata={"comment": comment} if comment else None,
+                independent=False,
+            )
+        else:
+            record_activity_event(
+                conn,
+                event_category="withdrawal",
+                event_name="withdrawal.approved",
+                status="ok",
+                actor_user_id=actor_user_id,
+                subject_user_id=int(req["user_id"]),
+                amount_coins=req["coins_amount"],
+                amount_rub=req["rub_amount"],
+                entity_type="withdrawal",
+                entity_id=str(request_id),
+                metadata={"comment": comment} if comment else None,
+                independent=False,
             )
 
         return {

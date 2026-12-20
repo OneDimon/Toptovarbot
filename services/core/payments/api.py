@@ -6,6 +6,7 @@ import uuid
 from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 
+from core.activity_log import record_activity_event
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.errors import CoreError
@@ -221,8 +222,41 @@ def public_simulate_stub_topup(
             (payment_id,),
         ).fetchone()
         if tx is None:
+            record_activity_event(
+                conn,
+                event_category="topup",
+                event_name="topup.rejected",
+                status="rejected",
+                actor_user_id=session.user_id,
+                entity_type="topup",
+                entity_id=payment_id,
+                metadata={
+                    "reason": "payment_not_found",
+                    "payment_id": payment_id,
+                    "target_status": payload.status,
+                },
+                independent=True,
+            )
             raise CoreError("payment_not_found", "Платёж не найден", 404)
         if int(tx["user_id"]) != session.user_id:
+            record_activity_event(
+                conn,
+                event_category="topup",
+                event_name="topup.rejected",
+                status="rejected",
+                actor_user_id=session.user_id,
+                subject_user_id=int(tx["user_id"]),
+                amount_coins=tx["coins_amount"],
+                entity_type="topup",
+                entity_id=payment_id,
+                metadata={
+                    "reason": "forbidden",
+                    "payment_id": payment_id,
+                    "transaction_id": tx["id"],
+                    "target_status": payload.status,
+                },
+                independent=True,
+            )
             raise CoreError("forbidden", "Чужой платёж", 403)
         res = _stub.handle_event(
             conn,

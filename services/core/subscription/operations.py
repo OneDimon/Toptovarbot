@@ -5,6 +5,7 @@ import json
 
 from psycopg import Connection
 
+from core.activity_log import record_activity_event
 from core.errors import CoreError
 from core.subscription.schemas import (
     PurchaseSubscriptionRequest,
@@ -123,14 +124,60 @@ def purchase_subscription(
         ).fetchone()
         if existing_idem is not None:
             if existing_idem["request_hash"] != request_hash:
+                record_activity_event(
+                    conn,
+                    event_category="subscription",
+                    event_name="subscription.rejected",
+                    status="rejected",
+                    actor_user_id=user_id,
+                    subject_user_id=user_id,
+                    amount_coins=payload.expected_price,
+                    entity_type="subscription",
+                    idempotency_key=scoped_key[:64],
+                    metadata={"reason": "idempotency_conflict", "plan": payload.plan},
+                    independent=True,
+                )
                 raise CoreError("idempotency_conflict", "Idempotency-Key already used with different payload", 409)
             cached = dict(existing_idem["response_body"])
             cached["idempotent_replay"] = True
+            record_activity_event(
+                conn,
+                event_category="subscription",
+                event_name="subscription.replay",
+                status="replay",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=cached.get("price"),
+                entity_type="subscription",
+                entity_id=str(cached["transaction_id"]) if cached.get("transaction_id") is not None else None,
+                idempotency_key=scoped_key[:64],
+                metadata={"plan": payload.plan},
+                independent=True,
+            )
             return PurchaseSubscriptionResponse.model_validate(cached)
 
-        _, month_price = _resolve_rank_and_month_price(conn, user_id)
+        rank, month_price = _resolve_rank_and_month_price(conn, user_id)
         price = DAY_PRICE if payload.plan == "day" else month_price
         if Decimal(payload.expected_price) != price:
+            record_activity_event(
+                conn,
+                event_category="subscription",
+                event_name="subscription.rejected",
+                status="rejected",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=price,
+                entity_type="subscription",
+                idempotency_key=scoped_key[:64],
+                metadata={
+                    "reason": "price_changed",
+                    "plan": payload.plan,
+                    "rank": rank,
+                    "expected_price": float(payload.expected_price),
+                    "current_price": float(price),
+                },
+                independent=True,
+            )
             raise CoreError(
                 "price_changed",
                 f"Цена подписки изменилась: актуальная цена {price} коинов",
@@ -151,6 +198,27 @@ def purchase_subscription(
         ).fetchone()
         balance = Decimal(wallet["coins_balance"]) if wallet else Decimal("0")
         if balance < price:
+            record_activity_event(
+                conn,
+                event_category="subscription",
+                event_name="subscription.rejected",
+                status="rejected",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=price,
+                balance_before=balance,
+                balance_after=balance,
+                entity_type="subscription",
+                idempotency_key=scoped_key[:64],
+                metadata={
+                    "reason": "insufficient_balance",
+                    "plan": payload.plan,
+                    "rank": rank,
+                    "balance": float(balance),
+                    "price": float(price),
+                },
+                independent=True,
+            )
             raise CoreError("insufficient_balance", "Недостаточно коинов на балансе", 409)
 
         updated_wallet = conn.execute(
@@ -273,5 +341,21 @@ def purchase_subscription(
             VALUES (%s, 'subscription.purchase', %s, 200, %s::jsonb)
             """,
             (scoped_key, request_hash, json.dumps(response.model_dump(mode="json"))),
+        )
+        record_activity_event(
+            conn,
+            event_category="subscription",
+            event_name="subscription.extended" if extended else "subscription.purchased",
+            status="ok",
+            actor_user_id=user_id,
+            subject_user_id=user_id,
+            amount_coins=price,
+            balance_before=balance,
+            balance_after=new_balance,
+            entity_type="subscription",
+            entity_id=str(tx_id),
+            idempotency_key=scoped_key[:64],
+            metadata={"plan": payload.plan, "rank": rank, "extended": extended},
+            independent=False,
         )
         return response

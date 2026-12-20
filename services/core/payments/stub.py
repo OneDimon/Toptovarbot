@@ -5,6 +5,7 @@ from typing import Any, Callable
 
 from psycopg import Connection
 
+from core.activity_log import record_activity_event
 from core.errors import CoreError
 from core.payments.interface import PaymentService
 
@@ -68,13 +69,58 @@ def process_stub_payment_event(
 
         if existing is not None:
             if int(existing["user_id"]) != user_id:
+                record_activity_event(
+                    conn,
+                    event_category="topup",
+                    event_name="topup.rejected",
+                    status="rejected",
+                    actor_user_id=user_id,
+                    subject_user_id=int(existing["user_id"]),
+                    amount_coins=amount,
+                    amount_rub=rub_amount if rub_amount is not None else existing.get("rub_amount"),
+                    entity_type="topup",
+                    entity_id=payment_id,
+                    idempotency_key=f"{payment_method}:{payment_id}"[:64],
+                    metadata={
+                        "reason": "forbidden",
+                        "payment_method": payment_method,
+                        "payment_id": payment_id,
+                        "transaction_id": existing["id"],
+                        "current_status": existing["status"],
+                        "target_status": status,
+                    },
+                    independent=True,
+                )
                 raise CoreError("forbidden", "Чужой платёж", 403)
             current_status = existing["status"]
             if current_status == status:
+                bal = _get_balance(conn, user_id)
+                record_activity_event(
+                    conn,
+                    event_category="topup",
+                    event_name="topup.replay",
+                    status="replay",
+                    actor_user_id=user_id,
+                    subject_user_id=user_id,
+                    amount_coins=existing["coins_amount"],
+                    amount_rub=existing.get("rub_amount"),
+                    balance_before=bal,
+                    balance_after=bal,
+                    entity_type="topup",
+                    entity_id=payment_id,
+                    idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+                    metadata={
+                        "payment_method": payment_method,
+                        "payment_id": payment_id,
+                        "transaction_id": existing["id"],
+                        "status": current_status,
+                    },
+                    independent=True,
+                )
                 return {
                     "transaction_id": existing["id"],
                     "status": current_status,
-                    "coins_balance": str(_get_balance(conn, user_id)),
+                    "coins_balance": str(bal),
                     "idempotent_replay": True,
                 }
 
@@ -89,6 +135,15 @@ def process_stub_payment_event(
                     (status, status, existing["id"]),
                 )
                 if status == "completed":
+                    conn.execute(
+                        "INSERT INTO coins_wallet (user_id, coins_balance) VALUES (%s, 0) ON CONFLICT (user_id) DO NOTHING",
+                        (user_id,),
+                    )
+                    wallet_before = conn.execute(
+                        "SELECT coins_balance FROM coins_wallet WHERE user_id = %s FOR UPDATE",
+                        (user_id,),
+                    ).fetchone()
+                    balance_before = Decimal(wallet_before["coins_balance"]) if wallet_before else Decimal("0")
                     wallet = conn.execute(
                         """
                         INSERT INTO coins_wallet (user_id, coins_balance)
@@ -101,8 +156,34 @@ def process_stub_payment_event(
                         (user_id, existing["coins_amount"]),
                     ).fetchone()
                     bal = Decimal(wallet["coins_balance"])
+                    event_name = "topup.completed"
+                    event_status = "ok"
                 else:
                     bal = _get_balance(conn, user_id)
+                    balance_before = bal
+                    event_name = f"topup.{status}"
+                    event_status = "failed"
+                record_activity_event(
+                    conn,
+                    event_category="topup",
+                    event_name=event_name,
+                    status=event_status,
+                    actor_user_id=user_id,
+                    subject_user_id=user_id,
+                    amount_coins=existing["coins_amount"],
+                    amount_rub=existing.get("rub_amount"),
+                    balance_before=balance_before,
+                    balance_after=bal,
+                    entity_type="topup",
+                    entity_id=payment_id,
+                    idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+                    metadata={
+                        "payment_method": payment_method,
+                        "payment_id": payment_id,
+                        "transaction_id": existing["id"],
+                    },
+                    independent=False,
+                )
                 return {
                     "transaction_id": existing["id"],
                     "status": status,
@@ -118,6 +199,30 @@ def process_stub_payment_event(
                 current_bal = Decimal(wallet["coins_balance"]) if wallet else Decimal("0")
                 tx_coins = Decimal(existing["coins_amount"])
                 if current_bal < tx_coins:
+                    record_activity_event(
+                        conn,
+                        event_category="topup",
+                        event_name="topup.rejected",
+                        status="rejected",
+                        actor_user_id=user_id,
+                        subject_user_id=user_id,
+                        amount_coins=tx_coins,
+                        amount_rub=existing.get("rub_amount"),
+                        balance_before=current_bal,
+                        balance_after=current_bal,
+                        entity_type="topup",
+                        entity_id=payment_id,
+                        idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+                        metadata={
+                            "reason": "insufficient_balance",
+                            "payment_method": payment_method,
+                            "payment_id": payment_id,
+                            "transaction_id": existing["id"],
+                            "current_status": current_status,
+                            "target_status": status,
+                        },
+                        independent=True,
+                    )
                     raise CoreError("insufficient_balance", "Недостаточно средств для возврата", 409)
                 updated_wallet = conn.execute(
                     """
@@ -129,6 +234,7 @@ def process_stub_payment_event(
                     """,
                     (tx_coins, user_id),
                 ).fetchone()
+                new_bal = Decimal(updated_wallet["coins_balance"])
                 conn.execute(
                     "UPDATE coin_transactions SET status = 'refunded' WHERE id = %s",
                     (existing["id"],),
@@ -156,13 +262,56 @@ def process_stub_payment_event(
                         description or f"Возврат платежа {payment_id}",
                     ),
                 )
+                record_activity_event(
+                    conn,
+                    event_category="topup",
+                    event_name="topup.refunded",
+                    status="ok",
+                    actor_user_id=user_id,
+                    subject_user_id=user_id,
+                    amount_coins=tx_coins,
+                    amount_rub=orig_rub,
+                    balance_before=current_bal,
+                    balance_after=new_bal,
+                    entity_type="topup",
+                    entity_id=payment_id,
+                    idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+                    metadata={
+                        "payment_method": payment_method,
+                        "payment_id": payment_id,
+                        "transaction_id": existing["id"],
+                    },
+                    independent=False,
+                )
                 return {
                     "transaction_id": existing["id"],
                     "status": "refunded",
-                    "coins_balance": str(Decimal(updated_wallet["coins_balance"])),
+                    "coins_balance": str(new_bal),
                     "idempotent_replay": False,
                 }
 
+            record_activity_event(
+                conn,
+                event_category="topup",
+                event_name="topup.rejected",
+                status="rejected",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                amount_coins=existing["coins_amount"],
+                amount_rub=existing.get("rub_amount"),
+                entity_type="topup",
+                entity_id=payment_id,
+                idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+                metadata={
+                    "reason": "invalid_payment_transition",
+                    "current_status": current_status,
+                    "target_status": status,
+                    "payment_method": payment_method,
+                    "payment_id": payment_id,
+                    "transaction_id": existing["id"],
+                },
+                independent=True,
+            )
             raise CoreError(
                 "invalid_payment_transition",
                 f"Нельзя перевести платёж из статуса {current_status} в {status}",
@@ -197,6 +346,15 @@ def process_stub_payment_event(
             before_wallet_hook()
 
         if status == "completed":
+            conn.execute(
+                "INSERT INTO coins_wallet (user_id, coins_balance) VALUES (%s, 0) ON CONFLICT (user_id) DO NOTHING",
+                (user_id,),
+            )
+            wallet_before = conn.execute(
+                "SELECT coins_balance FROM coins_wallet WHERE user_id = %s FOR UPDATE",
+                (user_id,),
+            ).fetchone()
+            balance_before = Decimal(wallet_before["coins_balance"]) if wallet_before else Decimal("0")
             wallet = conn.execute(
                 """
                 INSERT INTO coins_wallet (user_id, coins_balance)
@@ -208,6 +366,9 @@ def process_stub_payment_event(
                 """,
                 (user_id, amount),
             ).fetchone()
+            balance_after = Decimal(wallet["coins_balance"])
+            event_name = "topup.completed"
+            event_status = "ok"
         else:
             conn.execute(
                 """
@@ -221,11 +382,44 @@ def process_stub_payment_event(
                 "SELECT coins_balance FROM coins_wallet WHERE user_id = %s",
                 (user_id,),
             ).fetchone()
+            balance_before = Decimal(wallet["coins_balance"]) if wallet else Decimal("0")
+            balance_after = balance_before
+            if status == "pending":
+                event_name = "topup.created"
+                event_status = "pending"
+            elif status in {"failed", "cancelled"}:
+                event_name = f"topup.{status}"
+                event_status = "failed"
+            else:
+                event_name = "topup.refunded"
+                event_status = "ok"
+
+        record_activity_event(
+            conn,
+            event_category="topup",
+            event_name=event_name,
+            status=event_status,
+            actor_user_id=user_id,
+            subject_user_id=user_id,
+            amount_coins=amount,
+            amount_rub=rub_amount,
+            balance_before=balance_before,
+            balance_after=balance_after,
+            entity_type="topup",
+            entity_id=payment_id,
+            idempotency_key=f"{payment_method}:{payment_id}:{status}"[:64],
+            metadata={
+                "payment_method": payment_method,
+                "payment_id": payment_id,
+                "transaction_id": tx_row["id"],
+            },
+            independent=False,
+        )
 
         return {
             "transaction_id": tx_row["id"],
             "status": tx_row["status"],
-            "coins_balance": str(wallet["coins_balance"] if wallet else Decimal("0")),
+            "coins_balance": str(balance_after),
             "idempotent_replay": False,
         }
 
