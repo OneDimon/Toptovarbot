@@ -305,6 +305,8 @@ def calculate_coral_period(
     nodes: list[dict[str, Any]],
     *,
     max_payout_pct: Decimal = Decimal("78.00"),
+    collect_alerts: bool = True,
+    trace_beneficiaries: set[int] | None = None,
 ) -> dict[str, Any]:
     if not nodes:
         return {
@@ -315,6 +317,7 @@ def calculate_coral_period(
             "payout_scale": Decimal("1.000000"),
             "self_alerts": [],
             "upline_alerts": [],
+            "bonus_transfers": [],
         }
 
     node_map: dict[int, dict[str, Any]] = {}
@@ -508,6 +511,8 @@ def calculate_coral_period(
     bonus_generations: dict[int, Decimal] = {uid: Decimal("0") for uid in node_ids}
     bonus_infinity: dict[int, Decimal] = {uid: Decimal("0") for uid in node_ids}
 
+    raw_transfers: list[dict[str, Any]] = []
+
     # Part 1 stepped differential GO bonus (<= 20% ceiling per coin)
     for uid in node_ids:
         lo_val = node_map[uid]["lo"]
@@ -519,7 +524,18 @@ def calculate_coral_period(
         if is_active_map[uid]:
             own_pct = min(_PART1_CEILING_PCT, RANK_SPECS[new_rank_map[uid]].discount_lo_pct)
             if own_pct > 0:
-                bonus_part1[uid] += lo_dec * own_pct / _HUNDRED
+                amt = lo_dec * own_pct / _HUNDRED
+                bonus_part1[uid] += amt
+                if trace_beneficiaries and uid in trace_beneficiaries:
+                    raw_transfers.append({
+                        "source_user_id": uid,
+                        "beneficiary_user_id": uid,
+                        "bonus_type": "part1_lo",
+                        "generation": 0,
+                        "base_amount": lo_dec,
+                        "rate_pct": own_pct,
+                        "bonus_amount": amt,
+                    })
                 paid_pct = own_pct
 
         if paid_pct >= _PART1_CEILING_PCT or is_active_director[uid]:
@@ -527,17 +543,30 @@ def calculate_coral_period(
 
         seen_up: set[int] = {uid}
         curr = parent_of[uid]
+        up_gen = 1
         while curr is not None and curr not in seen_up and paid_pct < _PART1_CEILING_PCT:
             seen_up.add(curr)
             if is_active_map[curr]:
                 anc_pct = min(_PART1_CEILING_PCT, RANK_SPECS[new_rank_map[curr]].discount_lo_pct)
                 if anc_pct > paid_pct:
                     diff_pct = anc_pct - paid_pct
-                    bonus_part1[curr] += lo_dec * diff_pct / _HUNDRED
+                    amt = lo_dec * diff_pct / _HUNDRED
+                    bonus_part1[curr] += amt
+                    if trace_beneficiaries and curr in trace_beneficiaries:
+                        raw_transfers.append({
+                            "source_user_id": uid,
+                            "beneficiary_user_id": curr,
+                            "bonus_type": "part1_go",
+                            "generation": up_gen,
+                            "base_amount": lo_dec,
+                            "rate_pct": diff_pct,
+                            "bonus_amount": amt,
+                        })
                     paid_pct = anc_pct
             if is_active_director[curr]:
                 break
             curr = parent_of[curr]
+            up_gen += 1
 
     # Part 2 bonuses for active directors
     for uid in node_ids:
@@ -545,13 +574,26 @@ def calculate_coral_period(
             continue
         nd = node_map[uid]
         spec = RANK_SPECS[new_rank_map[uid]]
+        trace_uid = bool(trace_beneficiaries and uid in trace_beneficiaries)
 
         # Super-Bonus (***)
         if sgo_map[uid] > 0 and spec.super_bonus_pct > 0:
             if nd["was_director_prev_month"] or (
                 new_rank_map[uid] in ("DIRECTOR", "SILVER_DIRECTOR") and not nd["ever_director"]
             ):
-                bonus_super[uid] = Decimal(sgo_map[uid]) * spec.super_bonus_pct / _HUNDRED
+                sgo_dec = Decimal(sgo_map[uid])
+                amt = sgo_dec * spec.super_bonus_pct / _HUNDRED
+                bonus_super[uid] = amt
+                if trace_uid:
+                    raw_transfers.append({
+                        "source_user_id": uid,
+                        "beneficiary_user_id": uid,
+                        "bonus_type": "super",
+                        "generation": 0,
+                        "base_amount": sgo_dec,
+                        "rate_pct": spec.super_bonus_pct,
+                        "bonus_amount": amt,
+                    })
 
         # Generations 1..6
         max_gen = len(spec.gen_rates_lgo)
@@ -569,10 +611,30 @@ def calculate_coral_period(
                 d_lgo_base = max(0, d_lgo - d_sgo)
                 rate_lgo = spec.gen_rates_lgo[gen - 1]
                 rate_sgo = spec.gen_rates_sgo[gen - 1]
-                gen_sum += (
-                    Decimal(d_lgo_base) * rate_lgo / _HUNDRED
-                    + Decimal(d_sgo) * rate_sgo / _HUNDRED
-                )
+                amt_base = Decimal(d_lgo_base) * rate_lgo / _HUNDRED
+                amt_sgo = Decimal(d_sgo) * rate_sgo / _HUNDRED
+                gen_sum += amt_base + amt_sgo
+                if trace_uid:
+                    if amt_base > 0:
+                        raw_transfers.append({
+                            "source_user_id": d_id,
+                            "beneficiary_user_id": uid,
+                            "bonus_type": f"gen_{gen}_lgo",
+                            "generation": gen,
+                            "base_amount": Decimal(d_lgo_base),
+                            "rate_pct": rate_lgo,
+                            "bonus_amount": amt_base,
+                        })
+                    if amt_sgo > 0:
+                        raw_transfers.append({
+                            "source_user_id": d_id,
+                            "beneficiary_user_id": uid,
+                            "bonus_type": f"gen_{gen}_sgo",
+                            "generation": gen,
+                            "base_amount": Decimal(d_sgo),
+                            "rate_pct": rate_sgo,
+                            "bonus_amount": amt_sgo,
+                        })
                 if gen < max_gen:
                     for nxt in comp_dir_children.get(d_id, ()):
                         if nxt not in seen_gen:
@@ -597,7 +659,19 @@ def calculate_coral_period(
                 if gen >= 2:
                     diff_inf = u_inf - next_max
                     if diff_inf > 0:
-                        inf_sum += Decimal(lgo_map[d_id]) * diff_inf / _HUNDRED
+                        d_lgo_dec = Decimal(lgo_map[d_id])
+                        amt = d_lgo_dec * diff_inf / _HUNDRED
+                        inf_sum += amt
+                        if trace_uid and amt > 0:
+                            raw_transfers.append({
+                                "source_user_id": d_id,
+                                "beneficiary_user_id": uid,
+                                "bonus_type": "infinity",
+                                "generation": gen,
+                                "base_amount": d_lgo_dec,
+                                "rate_pct": diff_inf,
+                                "bonus_amount": amt,
+                            })
                 for nxt in comp_dir_children.get(d_id, ()):
                     if nxt not in seen_inf:
                         inf_stack.append((nxt, gen + 1, next_max))
@@ -635,6 +709,7 @@ def calculate_coral_period(
     payout_scale = Decimal("1.000000")
     final_total_bonus = raw_total_bonus
 
+    exact_scale = Decimal("1")
     if total_lo > 0 and raw_total_bonus > max_allowed:
         payout_capped = True
         exact_scale = max_allowed / raw_total_bonus
@@ -647,6 +722,23 @@ def calculate_coral_period(
             q_inf[uid] = _quantize_money(q_inf[uid] * exact_scale)
             q_total[uid] = q_part1[uid] + q_super[uid] + q_gens[uid] + q_inf[uid]
             final_total_bonus += q_total[uid]
+
+    bonus_transfers: list[dict[str, Any]] = []
+    if trace_beneficiaries and raw_transfers:
+        for tr in raw_transfers:
+            b_uid = tr["beneficiary_user_id"]
+            if not is_active_map.get(b_uid, False):
+                continue
+            amt_scaled = _quantize_money(tr["bonus_amount"] * exact_scale)
+            bonus_transfers.append({
+                "source_user_id": tr["source_user_id"],
+                "beneficiary_user_id": b_uid,
+                "bonus_type": tr["bonus_type"],
+                "generation": tr["generation"],
+                "base_amount": _quantize_money(tr["base_amount"]),
+                "rate_pct": tr["rate_pct"],
+                "bonus_amount": amt_scaled,
+            })
 
     # Build results + notifications
     results: dict[int, dict[str, Any]] = {}
@@ -691,6 +783,9 @@ def calculate_coral_period(
             "bonus_infinity": q_inf[uid],
             "bonus_total": q_total[uid],
         }
+
+        if not collect_alerts:
+            continue
 
         target_keep_rank = max_rank(prev_rank, new_rank)
         keep_spec = RANK_SPECS[target_keep_rank]
@@ -823,4 +918,5 @@ def calculate_coral_period(
         "payout_scale": payout_scale,
         "self_alerts": self_alerts,
         "upline_alerts": upline_alerts,
+        "bonus_transfers": bonus_transfers,
     }
