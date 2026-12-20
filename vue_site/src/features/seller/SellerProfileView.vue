@@ -28,12 +28,14 @@
         v-model:custom-place-name="customPlaceName"
         :branch="branch"
         :location="location"
+        :local-photo-preview="localPhotoPreview"
+        :photo-error="photoError"
         :saving="saving"
         @update-location="updateLocationField"
         @preset-change="onPresetChange"
         @save="saveLocation"
         @upload-photo="uploadPhotoFile"
-        @photo-error="setErrorMessage"
+        @photo-error="setPhotoError"
       />
 
       <!-- Контакты -->
@@ -79,6 +81,8 @@ const {
   customPlaceName,
   branch,
   location,
+  localPhotoPreview,
+  photoError,
   contacts,
   newContact,
   editingContactId,
@@ -87,7 +91,7 @@ const {
   contactLabels,
   onPresetChange,
   updateLocationField,
-  setErrorMessage,
+  setPhotoError,
   labelForType,
   saveOrganization,
   saveLocation,

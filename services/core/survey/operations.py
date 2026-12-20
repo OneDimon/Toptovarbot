@@ -18,6 +18,9 @@ from core.survey.schemas import (
 )
 
 
+_PHOTO_PLACEHOLDERS = {"none", "null", "нет", "не указано"}
+
+
 def get_now() -> datetime:
     if os.getenv("CORE_ENV") == "test":
         fake_now = os.getenv("CORE_FAKE_NOW", "").strip()
@@ -67,6 +70,9 @@ def create_survey(
     buyer_id: int,
     payload: CreateSurveyRequest,
 ) -> SurveyResponse:
+    photo_url = (payload.photo_url or "").strip()
+    if not photo_url or photo_url.casefold() in _PHOTO_PLACEHOLDERS:
+        raise CoreError("invalid_photo", "Фото товара обязательно", status_code=422)
     now = get_now()
     with conn.transaction():
         existing = repository.find_active_duplicate_survey(
@@ -86,7 +92,7 @@ def create_survey(
             category_id=payload.category_id,
             category_name=payload.category_name,
             product_name=payload.product_name,
-            photo_url=payload.photo_url,
+            photo_url=photo_url,
             status=payload.status,
             result_hash=result_hash,
             now=now,

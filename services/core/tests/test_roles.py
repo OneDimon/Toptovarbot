@@ -1,6 +1,8 @@
+import io
 import os
 from uuid import uuid4
 
+from PIL import Image
 import pytest
 from fastapi.testclient import TestClient
 
@@ -21,10 +23,11 @@ USER_ID = 990000092001
 
 
 @pytest.fixture()
-def role_client(monkeypatch):
+def role_client(monkeypatch, tmp_path):
     monkeypatch.setenv("BOT_TOKEN", BOT_TOKEN)
     monkeypatch.setenv("CORE_SERVICE_TOKEN", SERVICE_TOKEN)
     monkeypatch.setenv("CORE_ALLOWED_ORIGINS", "https://testserver")
+    monkeypatch.setenv("CORE_MEDIA_DIR", str(tmp_path / "media"))
     pool = DatabasePool(TEST_DB_URL)
     app = create_app(db_pool=pool)
 
@@ -38,6 +41,7 @@ def role_client(monkeypatch):
             for query in (
                 "DELETE FROM location_loader WHERE user_id = %s",
                 "DELETE FROM location WHERE user_id = %s",
+                "DELETE FROM core_media WHERE owner_user_id = %s",
                 "DELETE FROM contacts WHERE user_id = %s",
                 "DELETE FROM core_sessions WHERE user_id = %s",
                 "DELETE FROM users WHERE user_id = %s",
@@ -50,6 +54,12 @@ def role_client(monkeypatch):
             yield client, pool
         finally:
             remove_fixture()
+
+
+def _tiny_jpeg_bytes() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), color=(40, 120, 200)).save(buf, format="JPEG")
+    return buf.getvalue()
 
 
 def _login(client: TestClient) -> dict[str, str]:
@@ -134,7 +144,14 @@ def test_role_settings_are_independent_and_rechecked(role_client):
         conn.execute("INSERT INTO contacts (user_id, contacts_type) VALUES (%s, 'telegram')", (USER_ID,))
         with pytest.raises(CoreError) as rejected:
             require_ready_role(conn, USER_ID, "seller")
-        assert rejected.value.details == {"role": "seller", "missing": ["sector", "line", "organization", "contacts"]}
+        assert rejected.value.details["role"] == "seller"
+        assert set(rejected.value.details["missing"]) == {
+            "sector",
+            "line",
+            "location_photo",
+            "organization",
+            "contacts",
+        }
     legacy_profile = client.get(f"{seller_url}/profile")
     assert legacy_profile.status_code == 200 and legacy_profile.json()["contacts"][0]["contacts"] == ""
 
@@ -150,6 +167,18 @@ def test_role_settings_are_independent_and_rechecked(role_client):
         headers={**headers, "Idempotency-Key": str(uuid4())},
     )
     assert fresh_contact.status_code == 201
+    profiles = client.get("/api/v1/me/roles").json()
+    assert profiles["buyer"]["ready"] and profiles["loader"]["ready"]
+    assert not profiles["seller"]["ready"]
+    assert profiles["seller"]["missing"] == ["location_photo"]
+
+    photo_upload = client.post(
+        f"{seller_url}/location/photo",
+        files={"file": ("point.jpg", _tiny_jpeg_bytes(), "image/jpeg")},
+        headers=headers,
+    )
+    assert photo_upload.status_code == 200
+
     profiles = client.get("/api/v1/me/roles").json()
     assert all(profiles[role]["ready"] for role in ("buyer", "seller", "loader"))
     assert client.get("/api/v1/me").json()["role"] == "buyer"

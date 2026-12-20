@@ -56,6 +56,15 @@ button:disabled {
 }
 
 .photo-upload { margin-top: 12px; }
+.photo-preview { margin-top: 10px; }
+.photo-preview img {
+  display: block;
+  max-width: 160px;
+  max-height: 160px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid #e2e8f0;
+}
 .required-mark { color: #dc2626; font-weight: 700; margin-left: 2px; }
 .field-title { display: inline-flex; align-items: baseline; gap: 2px; }
 select {

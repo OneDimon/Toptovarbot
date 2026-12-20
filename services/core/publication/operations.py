@@ -1,6 +1,11 @@
 from datetime import datetime
 import hashlib
 import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+from urllib.parse import urlparse
+from uuid import UUID
 
 from psycopg import Connection
 
@@ -16,6 +21,91 @@ from core.publication.schemas import (
     PublishProductRequest,
     PublishProductResponse,
 )
+
+
+_PRODUCT_PHOTO_PREFIX = "/api/v1/products/photos/"
+_SAFE_PRODUCT_IMG_RE = re.compile(
+    r"^img/(?!.*\.\.)[A-Za-z0-9._/-]*[A-Za-z0-9_-]\.(?:jpg|jpeg|png|webp)$",
+    re.IGNORECASE,
+)
+
+
+def _validate_product_photo(conn: Connection, user_id: int, photo: str) -> str:
+    cleaned = (photo or "").strip()
+    if not cleaned or any(ch.isspace() for ch in cleaned):
+        raise CoreError(
+            code="invalid_photo",
+            message="Invalid product photo",
+            status_code=422,
+        )
+
+    if cleaned.startswith(_PRODUCT_PHOTO_PREFIX):
+        raw_id = cleaned[len(_PRODUCT_PHOTO_PREFIX) :]
+        try:
+            media_id = UUID(raw_id)
+        except ValueError as exc:
+            raise CoreError(
+                code="invalid_photo",
+                message="Invalid product photo",
+                status_code=422,
+            ) from exc
+        if raw_id.lower() != str(media_id):
+            raise CoreError(
+                code="invalid_photo",
+                message="Invalid product photo",
+                status_code=422,
+            )
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT storage_key
+                FROM core_media
+                WHERE id = %s
+                  AND owner_user_id = %s
+                  AND starts_with(storage_key, 'product/')
+                """,
+                (media_id, user_id),
+            )
+            media_row = cur.fetchone()
+        if media_row is None:
+            raise CoreError(
+                code="invalid_photo",
+                message="Invalid product photo",
+                status_code=422,
+            )
+        configured_media_dir = os.getenv("CORE_MEDIA_DIR")
+        if configured_media_dir:
+            media_root = Path(configured_media_dir).resolve()
+            media_path = (media_root / media_row["storage_key"]).resolve()
+            if not media_path.is_relative_to(media_root) or not media_path.is_file():
+                raise CoreError(
+                    code="invalid_photo",
+                    message="Invalid product photo",
+                    status_code=422,
+                )
+        return f"{_PRODUCT_PHOTO_PREFIX}{media_id}"
+
+    if "\\" not in cleaned and _SAFE_PRODUCT_IMG_RE.match(cleaned):
+        pure = PurePosixPath(cleaned)
+        if (
+            not pure.is_absolute()
+            and len(pure.parts) >= 2
+            and pure.parts[0] == "img"
+            and not any(part in ("", ".", "..") for part in pure.parts)
+            and not pure.name.startswith(".")
+        ):
+            return cleaned
+
+    if cleaned.startswith(("http://", "https://")) and len(cleaned) > 12:
+        parsed = urlparse(cleaned)
+        if parsed.netloc:
+            return cleaned
+
+    raise CoreError(
+        code="invalid_photo",
+        message="Invalid product photo",
+        status_code=422,
+    )
 
 
 def _hash_request(user_id: int, payload: PublishProductRequest) -> str:
@@ -75,6 +165,8 @@ def publish_product(
             cached["idempotent_replay"] = True
             return PublishProductResponse.model_validate(cached)
 
+        validated_photo = _validate_product_photo(conn, user_id, payload.photo)
+
         sub_row = repository.get_user_subscription(conn, user_id)
         if not _has_active_subscription(sub_row):
             today_count = repository.count_user_products_today(conn, user_id)
@@ -94,7 +186,7 @@ def publish_product(
             category_two=payload.category_two,
             category_three=payload.category_three,
             price=payload.price,
-            photo=payload.photo,
+            photo=validated_photo,
             publication_status="queued",
         )
 
@@ -112,7 +204,7 @@ def publish_product(
                 "category_two": payload.category_two,
                 "category_three": payload.category_three,
                 "price": payload.price,
-                "photo": payload.photo,
+                "photo": validated_photo,
             },
         )
         product_row = repository.set_product_outbox(conn, product_row["id"], outbox_id)

@@ -44,12 +44,16 @@
     <div class="photo-upload">
       <PhotoUploadField
         label="Фото точки"
-        optional-hint="необязательно"
+        required
         :disabled="saving"
+        :error="photoError"
         :uploaded-label="(location.photo_media_id || location.photo) ? 'Фото загружено' : ''"
         @select="$emit('upload-photo', $event)"
         @error="$emit('photo-error', $event)"
       />
+      <div v-if="photoPreviewUrl" class="photo-preview">
+        <img :src="photoPreviewUrl" alt="Фото торговой точки" />
+      </div>
     </div>
   </div>
 </template>
@@ -65,6 +69,8 @@ const props = defineProps({
   customPlaceName: { type: String, default: '' },
   branch: { type: String, required: true },
   location: { type: Object, required: true },
+  localPhotoPreview: { type: String, default: '' },
+  photoError: { type: String, default: '' },
   saving: { type: Boolean, default: false },
 });
 
@@ -101,6 +107,14 @@ const floarModel = locationFieldModel('floar');
 const lineModel = locationFieldModel('line');
 const placeModel = locationFieldModel('place');
 const addressModel = locationFieldModel('address');
+
+const photoPreviewUrl = computed(() => {
+  if (props.localPhotoPreview) return props.localPhotoPreview;
+  if (props.location.photo_media_id || props.location.photo) {
+    return '/api/v1/seller/location/photo';
+  }
+  return '';
+});
 </script>
 
 <style scoped src="./SellerLocationCard.css"></style>

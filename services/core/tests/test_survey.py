@@ -1,7 +1,9 @@
+import io
 from uuid import uuid4
 import os
 
 from fastapi.testclient import TestClient
+from PIL import Image
 import psycopg
 import pytest
 
@@ -38,15 +40,17 @@ def clean_tables() -> None:
             cur.execute("DELETE FROM core_survey_assignments")
             cur.execute("DELETE FROM core_surveys")
             cur.execute("DELETE FROM core_outbox WHERE aggregate_type = 'survey'")
+            cur.execute("DELETE FROM core_media WHERE starts_with(storage_key, 'survey/')")
         conn.commit()
 
 
 @pytest.fixture()
-def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     monkeypatch.setenv("CORE_ENV", "test")
     monkeypatch.setenv("BOT_TOKEN", BOT_TOKEN)
     monkeypatch.setenv("CORE_SERVICE_TOKEN", "test-service-token")
     monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:00:00+00:00")
+    monkeypatch.setenv("CORE_MEDIA_DIR", str(tmp_path / "media"))
     pool = DatabasePool(_test_dsn())
     app = create_app(pool)
     app.include_router(survey_public_router)
@@ -77,15 +81,32 @@ def _login_buyer(client: TestClient, buyer_id: int = 990000000101, city: str | N
     return resp.cookies["tt_csrf"]
 
 
+def _upload_survey_photo(client: TestClient, headers: dict[str, str]) -> str:
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), color=(80, 140, 220)).save(buf, format="JPEG")
+    resp = client.post(
+        "/api/v1/surveys/photos",
+        files={"file": ("survey.jpg", buf.getvalue(), "image/jpeg")},
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    return resp.json()["photo_url"]
+
+
 def test_role_settings_gate_survey_without_switching_active_role(client: TestClient) -> None:
     csrf = _login_buyer(client, buyer_id=990000000105, city=None)
     headers = {"X-TT-CSRF": csrf}
-    payload = {"product_name": "Test product", "status": "draft"}
+    payload = {
+        "product_name": "Test product",
+        "photo_url": f"/api/v1/surveys/photos/{uuid4()}",
+        "status": "draft",
+    }
     assert client.post("/api/v1/surveys", json=payload, headers=headers).status_code == 403
     assert client.get("/api/v1/surveys/seller/requests").status_code == 403
     assert client.patch("/api/v1/me/city", json={"city": "Казань"}, headers=headers).status_code == 200
 
-    created = client.post("/api/v1/surveys", json=payload, headers=headers)
+    photo_url = _upload_survey_photo(client, headers)
+    created = client.post("/api/v1/surveys", json={**payload, "photo_url": photo_url}, headers=headers)
     assert created.status_code == 200
     result_url = f"/api/v1/surveys/by-hash/{created.json()['result_hash']}"
     assert client.get(result_url).status_code == 200
@@ -118,8 +139,13 @@ def test_ready_buyer_can_start_survey_using_catalog_sellers(client: TestClient) 
             (buyer_id, category_name, seller_id, category_name),
         )
 
-    response = client.post("/api/v1/surveys", headers={"X-TT-CSRF": csrf}, json={
-        "product_name": "Товар из справочника", "category_id": category[0], "status": "active",
+    headers = {"X-TT-CSRF": csrf}
+    photo_url = _upload_survey_photo(client, headers)
+    response = client.post("/api/v1/surveys", headers=headers, json={
+        "product_name": "Товар из справочника",
+        "category_id": category[0],
+        "photo_url": photo_url,
+        "status": "active",
     })
     assert response.status_code == 200
     assert response.json()["assigned_sellers_count"] == 1
@@ -135,13 +161,14 @@ def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> Non
             "buyer_id": 990000000101,
             "category_id": 10,
             "product_name": "iPhone 15",
+            "photo_url": "https://example.com/iphone15.jpg",
             "status": "draft",
         },
     )
     assert draft_res.status_code == 200
     draft = draft_res.json()
     assert draft["status"] == "draft"
-    assert draft["photo_url"] is None
+    assert draft["photo_url"] == "https://example.com/iphone15.jpg"
 
     cancel_res = client.post(
         f"/internal/v1/surveys/{draft['id']}/cancel",
@@ -158,6 +185,7 @@ def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> Non
             "buyer_id": 990000000101,
             "category_id": 10,
             "product_name": "iPhone 15",
+            "photo_url": "https://example.com/iphone15.jpg",
             "status": "active",
             "seller_ids": [990000000201, 990000000201, 990000000202],
         },
@@ -173,6 +201,7 @@ def test_create_survey_draft_cancel_and_deduplication(client: TestClient) -> Non
             "buyer_id": 990000000101,
             "category_id": 10,
             "product_name": "iPhone 15",
+            "photo_url": "https://example.com/iphone15.jpg",
             "status": "active",
             "seller_ids": [990000000201, 990000000202],
         },
@@ -192,6 +221,7 @@ def test_seller_four_response_types_and_forbidden_for_other_seller(
             "buyer_id": 990000000101,
             "category_id": 20,
             "product_name": "MacBook Air",
+            "photo_url": "https://example.com/macbook.jpg",
             "status": "active",
             "seller_ids": [
                 990000000201,
@@ -296,6 +326,7 @@ def test_outbox_15m_intermediate_and_30m_final_with_fake_now(
             "buyer_id": 990000000101,
             "category_id": 30,
             "product_name": "AirPods Pro",
+            "photo_url": "https://example.com/airpods.jpg",
             "status": "active",
             "seller_ids": [990000000201],
         },

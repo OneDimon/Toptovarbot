@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+_PHOTO_PLACEHOLDERS = {"none", "null", "нет", "не указано"}
 
 
 class AnalogItem(BaseModel):
@@ -20,9 +22,17 @@ class CreateSurveyRequest(BaseModel):
     category_id: int | None = None
     category_name: str | None = None
     product_name: str = Field(min_length=1, max_length=500)
-    photo_url: str | None = None
+    photo_url: str = Field(..., min_length=1, max_length=1000)
     status: Literal["draft", "active"] = "active"
     seller_ids: list[int] = Field(default_factory=list)
+
+    @field_validator("photo_url")
+    @classmethod
+    def validate_photo_url(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned or cleaned.casefold() in _PHOTO_PLACEHOLDERS:
+            raise ValueError("photo_url must be a non-empty photo reference")
+        return cleaned
 
 
 class SurveyResponse(BaseModel):

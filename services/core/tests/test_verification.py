@@ -42,8 +42,8 @@ def _seed_seller(dsn: str, user_id: int, contacts: list[tuple[str, str]]) -> Non
         conn.execute("DELETE FROM location WHERE user_id = %s", (user_id,))
         conn.execute(
             """
-            INSERT INTO location (user_id, name_of_place, sector, line, verified)
-            VALUES (%s, 'р-к Садовод', 'А', '12', FALSE)
+            INSERT INTO location (user_id, name_of_place, sector, line, photo, verified)
+            VALUES (%s, 'р-к Садовод', 'А', '12', 'img/seller_location.jpg', FALSE)
             """,
             (user_id,),
         )

@@ -16,6 +16,7 @@ const fieldLabels = {
   lines: 'Рабочие ряды',
   place: 'Место',
   address: 'Адрес',
+  location_photo: 'Фото торговой точки',
   organization: 'Организация',
   contacts: 'Хотя бы один корректный контакт продавца',
   offerta: 'Согласие с условиями оферты',

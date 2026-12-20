@@ -4,6 +4,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+_PHOTO_PLACEHOLDERS = {"none", "null", "нет", "не указано"}
+
+
 class PublishProductRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=1, max_length=1000)
@@ -19,6 +22,16 @@ class PublishProductRequest(BaseModel):
         if value < 0:
             raise ValueError("price must be >= 0")
         return value
+
+    @field_validator("photo")
+    @classmethod
+    def validate_photo(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("photo must not be empty")
+        if cleaned.casefold() in _PHOTO_PLACEHOLDERS:
+            raise ValueError("photo must not be a placeholder")
+        return cleaned
 
 
 class ProductDTO(BaseModel):

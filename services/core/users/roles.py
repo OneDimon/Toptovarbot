@@ -52,9 +52,9 @@ def _buyer_settings(_: Connection, profile: UserProfileResponse) -> BuyerRoleSet
 
 def _seller_location_missing(location: LocationResponse | None) -> list[str]:
     if location is None:
-        return ["name_of_place", "address"]
+        return ["name_of_place", "address", "location_photo"]
 
-    missing = []
+    missing: list[str] = []
     name = " ".join((location.name_of_place or "").casefold().split())
     if not _filled(name):
         missing.append("name_of_place")
@@ -62,14 +62,17 @@ def _seller_location_missing(location: LocationResponse | None) -> list[str]:
     address = " ".join((location.address or "").casefold().split())
     market_field = _MARKET_COORDINATES.get(name)
     if _filled(address) and address != name and address not in _MARKET_COORDINATES:
-        return missing
-    if market_field is None:
-        return [*missing, "address"]
+        pass
+    elif market_field is None:
+        missing.append("address")
+    else:
+        if not _filled(getattr(location, market_field)):
+            missing.append(market_field)
+        if not (_filled(location.line) or _filled(location.place)):
+            missing.append("line")
 
-    if not _filled(getattr(location, market_field)):
-        missing.append(market_field)
-    if not (_filled(location.line) or _filled(location.place)):
-        missing.append("line")
+    if location.photo_media_id is None and not _filled(location.photo):
+        missing.append("location_photo")
     return missing
 
 

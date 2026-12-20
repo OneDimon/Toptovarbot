@@ -120,7 +120,7 @@ def test_request_verification_expires_stale_pending_row() -> None:
         conn.execute("DELETE FROM location WHERE user_id = %s", (seller_id,))
         conn.execute("DELETE FROM contacts WHERE user_id = %s", (seller_id,))
         conn.execute(
-            "INSERT INTO location (user_id, name_of_place, sector, floar, line, place, verified) VALUES (%s, 'р-к Садовод', 'А', '1', '1', '10', TRUE)",
+            "INSERT INTO location (user_id, name_of_place, sector, floar, line, place, photo, verified) VALUES (%s, 'р-к Садовод', 'А', '1', '1', '10', 'img/seller_location.jpg', TRUE)",
             (seller_id,),
         )
         conn.execute(

@@ -50,9 +50,9 @@ def client(monkeypatch):
             )
             cur.execute(
                 """
-                INSERT INTO location (user_id, name_of_place, sector, building, floar, line, place, address)
-                VALUES (%s, 'Тестовый рынок', 'А', '1', '2', '3', '4', 'Тестовая улица, 4'),
-                       (%s, 'Тестовый рынок', 'Б', '1', '2', '3', '5', 'Тестовая улица, 4')
+                INSERT INTO location (user_id, name_of_place, sector, building, floar, line, place, address, photo)
+                VALUES (%s, 'Тестовый рынок', 'А', '1', '2', '3', '4', 'Тестовая улица, 4', 'img/seller_location.jpg'),
+                       (%s, 'Тестовый рынок', 'Б', '1', '2', '3', '5', 'Тестовая улица, 4', 'img/seller_location.jpg')
                 """,
                 (SELLER_NO_SUB, SELLER_WITH_SUB),
             )

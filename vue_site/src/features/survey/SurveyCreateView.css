@@ -12,5 +12,7 @@
 .survey-create__preview, .survey-create__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .survey-create__preview img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
 .survey-create__error { color: #b91c1c; }
+.survey-create__legend { font-size: .85rem; color: #475569; }
+.survey-create__required-mark { color: #dc2626; font-weight: 700; }
 .survey-create__form p { margin: 0; }
 @media (max-width: 480px) { .survey-create__actions button { width: 100%; } }

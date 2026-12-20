@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, UploadFile
@@ -35,6 +36,24 @@ internal_router = APIRouter(
     tags=["surveys"],
     dependencies=[Depends(require_service_token)],
 )
+
+SURVEY_PHOTO_PREFIX = "/api/v1/surveys/photos/"
+_SAFE_IMG_PATH_RE = re.compile(
+    r"^img/(?:[^/\\\s]+/)*[^/.\\\s][^/\\\s]*\.(?:jpg|jpeg|png|webp)$",
+    re.IGNORECASE,
+)
+
+
+def _is_safe_img_path(value: str) -> bool:
+    return ".." not in value and "\\" not in value and bool(_SAFE_IMG_PATH_RE.fullmatch(value))
+
+
+def _is_safe_http_url(value: str) -> bool:
+    return (
+        value.lower().startswith(("http://", "https://"))
+        and not any(ch.isspace() for ch in value)
+        and len(value) > 12
+    )
 
 
 @public_router.post(
@@ -92,20 +111,21 @@ def public_create_survey(
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "buyer")
-        prefix = "/api/v1/surveys/photos/"
-        if payload.photo_url and payload.photo_url.startswith(prefix):
-            try:
-                media_id = UUID(payload.photo_url.removeprefix(prefix))
-            except ValueError as exc:
-                raise CoreError("photo_not_found", "Фото не найдено", 404) from exc
-            owned = conn.execute(
-                """SELECT 1 FROM core_media WHERE id = %s AND owner_user_id = %s
-                   AND starts_with(storage_key, 'survey/')""",
-                (media_id, session.user_id),
-            ).fetchone()
-            if not owned:
-                raise CoreError("photo_not_found", "Фото не найдено", 404)
-            payload = payload.model_copy(update={"photo_url": prefix + str(media_id)})
+        photo_url = payload.photo_url.strip()
+        if not photo_url.startswith(SURVEY_PHOTO_PREFIX):
+            raise CoreError("invalid_photo", "Необходимо загрузить фото товара", status_code=422)
+        try:
+            media_id = UUID(photo_url.removeprefix(SURVEY_PHOTO_PREFIX))
+        except ValueError as exc:
+            raise CoreError("invalid_photo", "Некорректный идентификатор фото", status_code=422) from exc
+        owned = conn.execute(
+            """SELECT 1 FROM core_media WHERE id = %s AND owner_user_id = %s
+               AND starts_with(storage_key, 'survey/')""",
+            (media_id, session.user_id),
+        ).fetchone()
+        if not owned:
+            raise CoreError("invalid_photo", "Фото не найдено или не принадлежит пользователю", status_code=422)
+        payload = payload.model_copy(update={"photo_url": SURVEY_PHOTO_PREFIX + str(media_id)})
         return create_survey(conn, buyer_id=session.user_id, payload=payload)
 
 
@@ -192,6 +212,21 @@ def internal_create_survey(
         raise CoreError("validation_error", "buyer_id is required", status_code=422)
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
+        photo_url = payload.photo_url.strip()
+        if photo_url.startswith(SURVEY_PHOTO_PREFIX):
+            try:
+                media_id = UUID(photo_url.removeprefix(SURVEY_PHOTO_PREFIX))
+            except ValueError as exc:
+                raise CoreError("invalid_photo", "Некорректный идентификатор фото", status_code=422) from exc
+            exists = conn.execute(
+                "SELECT 1 FROM core_media WHERE id = %s AND starts_with(storage_key, 'survey/')",
+                (media_id,),
+            ).fetchone()
+            if not exists:
+                raise CoreError("invalid_photo", "Фото не найдено", status_code=422)
+            payload = payload.model_copy(update={"photo_url": SURVEY_PHOTO_PREFIX + str(media_id)})
+        elif not (_is_safe_img_path(photo_url) or _is_safe_http_url(photo_url)):
+            raise CoreError("invalid_photo", "Некорректная ссылка на фото товара", status_code=422)
         return create_survey(conn, buyer_id=payload.buyer_id, payload=payload)
 
 

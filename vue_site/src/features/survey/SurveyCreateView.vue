@@ -11,6 +11,9 @@
       </p>
     </div>
     <form class="survey-create__form" @submit.prevent="sendSurvey('active')">
+      <p class="survey-create__legend">
+        <span class="survey-create__required-mark" aria-hidden="true">*</span> — обязательные поля
+      </p>
       <CategoryPicker id="survey-category" :disabled="submitting" @select="category = $event" />
       <FormField label="Название товара" required>
         <input v-model.trim="productName" type="text" required maxlength="500" :disabled="submitting"
@@ -19,7 +22,7 @@
       <PhotoUploadField
         ref="photoFieldRef"
         label="Фото товара"
-        optional-hint="необязательно"
+        required
         :disabled="submitting"
         :preview-url="preview"
         @select="pickPhotoFile"

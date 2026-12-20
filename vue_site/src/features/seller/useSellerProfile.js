@@ -1,4 +1,4 @@
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { generateUuid } from '@/shared/api/client';
 import { getLocationBranch, resolveLocationPreset } from '@/shared/locationBranches';
 
@@ -7,6 +7,8 @@ export function useSellerProfile(props, emit) {
   const saving = ref(false);
   const errorMessage = ref('');
   const successMessage = ref('');
+  const photoError = ref('');
+  const localPhotoPreview = ref('');
 
   const organization = ref('');
   const selectedPreset = ref('р-к Садовод');
@@ -63,6 +65,17 @@ export function useSellerProfile(props, emit) {
 
   function setErrorMessage(message) {
     errorMessage.value = message;
+  }
+
+  function setPhotoError(message) {
+    photoError.value = message;
+  }
+
+  function releasePhotoPreview() {
+    if (localPhotoPreview.value) {
+      URL.revokeObjectURL(localPhotoPreview.value);
+      localPhotoPreview.value = '';
+    }
   }
 
   function getCsrfToken() {
@@ -179,6 +192,9 @@ export function useSellerProfile(props, emit) {
 
   async function uploadPhotoFile(file) {
     if (!file) return;
+    photoError.value = '';
+    releasePhotoPreview();
+    localPhotoPreview.value = URL.createObjectURL(file);
     saving.value = true;
     try {
       const form = new FormData();
@@ -191,7 +207,8 @@ export function useSellerProfile(props, emit) {
       successMessage.value = 'Фото загружено';
       emit('saved');
     } catch (err) {
-      errorMessage.value = err.message;
+      releasePhotoPreview();
+      photoError.value = err.message;
     } finally {
       saving.value = false;
     }
@@ -272,12 +289,15 @@ export function useSellerProfile(props, emit) {
   }
 
   onMounted(loadProfile);
+  onBeforeUnmount(releasePhotoPreview);
 
   return {
     loading,
     saving,
     errorMessage,
     successMessage,
+    photoError,
+    localPhotoPreview,
     organization,
     selectedPreset,
     customPlaceName,
@@ -292,6 +312,7 @@ export function useSellerProfile(props, emit) {
     onPresetChange,
     updateLocationField,
     setErrorMessage,
+    setPhotoError,
     labelForType,
     saveOrganization,
     saveLocation,

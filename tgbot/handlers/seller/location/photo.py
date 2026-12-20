@@ -14,10 +14,20 @@ class Photo(StepsBase):
 
     async def _before_get_answer(self, call: types.CallbackQuery | types.Message, state: FSMContext):
         data_state = await state.get_data()
-        if type(call) == types.CallbackQuery:
-            return
-        
-        photo_id = await PhotoVerificationModules.photo_verification(call, data_state['number_of_attempts'])
+        if isinstance(call, types.CallbackQuery):
+            if call.data == "current" and data_state.get(self.key_data_in_state):
+                return
+            await call.answer(
+                "Фотография торговой точки обязательна. Пожалуйста, отправьте фото.",
+                show_alert=True,
+            )
+            return True
+
+        attempts = ((await state.get_data()).get("number_of_attempts", 0) or 0) + 1
+        data_state["number_of_attempts"] = attempts
+        await state.update_data(data_state)
+
+        photo_id = await PhotoVerificationModules.photo_verification(call, attempts)
 
         if photo_id:
             data_state['location_photo_id'] = photo_id
@@ -27,6 +37,8 @@ class Photo(StepsBase):
             return True
     
     async def _save_answer_data(self, call: types.CallbackQuery | types.Message, state: FSMContext):
+       if isinstance(call, types.CallbackQuery):
+           return
        data_state = await state.get_data()
        if 'location_photo_id' not in data_state:
            return
@@ -41,11 +53,14 @@ class Photo(StepsBase):
             await call.bot.send_photo(call.from_user.id, photo)
             return "вы отправили данную фотографию, " "\n" + "Отпрвьте новую фотграфию или оставьте текущую." 
         else:
-            return f"Отправьте фотографию вашего торгового места \n ОБЯЗАТЕЛЬНО, чтобы четко было видно ряд и место над ТТ"
+            return (
+                "Отправьте фотографию вашей торговой точки "
+                "(обязательно, без фото продолжить нельзя).\n"
+                "ОБЯЗАТЕЛЬНО, чтобы четко было видно ряд и место над ТТ"
+            )
             
     async def _get_builder_inline_keyboard_for_question(self, call: types.CallbackQuery|types.Message, state: FSMContext) -> InlineKeyboardBuilder:
         builder = InlineKeyboardBuilder()
-        builder.row(types.InlineKeyboardButton(text="⏭️ Пропустить", callback_data="skip"))
         data_state = await state.get_data()
         if self.key_data_in_state in data_state and data_state[self.key_data_in_state]:
             builder.row(types.InlineKeyboardButton(text="💾 Оставить текущее", callback_data="current"))

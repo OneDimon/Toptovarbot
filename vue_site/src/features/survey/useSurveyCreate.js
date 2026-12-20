@@ -40,6 +40,10 @@ export function useSurveyCreate() {
       error.value = 'Выберите категорию из списка и введите название товара.'
       return
     }
+    if (!photo.value && !uploadedPhotoUrl) {
+      error.value = 'Прикрепите фото товара.'
+      return
+    }
 
     submitting.value = true
     error.value = ''
@@ -52,12 +56,16 @@ export function useSurveyCreate() {
         })
         uploadedPhotoUrl = data.photo_url
       }
+      if (!uploadedPhotoUrl) {
+        error.value = 'Прикрепите фото товара.'
+        return
+      }
       const selected = category.value
       const { data } = await apiClient.post('/api/v1/surveys', {
         category_id: selected.id,
         category_name: [selected.category_one, selected.category_two, selected.category_three].filter(Boolean).join(' → '),
         product_name: productName.value,
-        photo_url: uploadedPhotoUrl || null,
+        photo_url: uploadedPhotoUrl,
         status
       })
       createdSurvey.value = data

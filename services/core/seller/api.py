@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
+from fastapi.responses import FileResponse
 
 from core.auth.security import SessionUser, get_current_session, require_csrf_and_origin
 from core.auth.service import require_service_token
@@ -6,6 +7,7 @@ from core.seller.operations import (
     add_seller_contact,
     assert_owner,
     edit_seller_contact,
+    get_location_photo_file,
     get_seller_profile,
     list_seller_contacts,
     remove_seller_contact,
@@ -70,6 +72,20 @@ def put_user_location(
     assert_owner(session.user_id, target_user_id)
     with request.app.state.db_pool.connection() as conn:
         return save_location(conn, target_user_id, payload)
+
+
+@public_router.get("/location/photo", response_class=FileResponse)
+def get_my_location_photo(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> FileResponse:
+    with request.app.state.db_pool.connection() as conn:
+        path, content_type = get_location_photo_file(conn, session.user_id)
+    return FileResponse(
+        path,
+        media_type=content_type,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @public_router.post(

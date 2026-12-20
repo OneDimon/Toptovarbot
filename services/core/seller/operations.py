@@ -1,4 +1,6 @@
 import hashlib
+import os
+from pathlib import Path, PurePosixPath
 import re
 
 from core.errors import CoreError
@@ -87,6 +89,74 @@ def save_location(conn, user_id: int, payload: LocationPayload) -> LocationRespo
         photo=payload.photo,
     )
     return LocationResponse(**row)
+
+
+_IMG_EXT_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+
+
+def _resolve_safe_img_path(photo: str | None) -> tuple[Path, str] | None:
+    cleaned = (photo or "").strip()
+    if not cleaned or "\\" in cleaned or "\x00" in cleaned:
+        return None
+    pure = PurePosixPath(cleaned)
+    if (
+        pure.is_absolute()
+        or len(pure.parts) < 2
+        or pure.parts[0] != "img"
+        or any(part in ("", ".", "..") for part in pure.parts)
+    ):
+        return None
+    content_type = _IMG_EXT_CONTENT_TYPES.get(pure.suffix.lower())
+    if content_type is None or not pure.stem or pure.name.startswith("."):
+        return None
+
+    rel_path = Path(*pure.parts)
+    roots: list[Path] = [Path.cwd()]
+    configured_media_dir = os.getenv("CORE_MEDIA_DIR")
+    if configured_media_dir:
+        roots.append(Path(configured_media_dir))
+    for root in roots:
+        img_root = (root / "img").resolve()
+        candidate = (root / rel_path).resolve()
+        if candidate.is_relative_to(img_root) and candidate.is_file():
+            return candidate, content_type
+    return None
+
+
+def get_location_photo_file(conn, user_id: int) -> tuple[Path, str]:
+    loc = repository.get_location(conn, user_id)
+    if not loc:
+        raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+
+    photo_media_id = loc.get("photo_media_id")
+    if photo_media_id is not None:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT storage_key, content_type
+                FROM core_media
+                WHERE id = %s AND owner_user_id = %s
+                """,
+                (photo_media_id, user_id),
+            )
+            media_row = cur.fetchone()
+        if not media_row:
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+        media_root = Path(os.getenv("CORE_MEDIA_DIR", "/tmp/toptovar_media")).resolve()
+        path = (media_root / media_row["storage_key"]).resolve()
+        if not path.is_relative_to(media_root) or not path.is_file():
+            raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+        return path, media_row["content_type"]
+
+    resolved = _resolve_safe_img_path(loc.get("photo"))
+    if resolved is None:
+        raise CoreError("photo_not_found", "Фото не найдено", status_code=404)
+    return resolved
 
 
 def upload_location_photo(

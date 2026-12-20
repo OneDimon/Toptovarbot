@@ -11,6 +11,11 @@ function uniqueTestUserId() {
   return randomInt(990000000000, 990001000000)
 }
 
+const ONE_BY_ONE_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64'
+)
+
 async function authenticatePage(page, testInfo, userId) {
   const isMiniApp = testInfo.project.name.startsWith('miniapp')
   if (isMiniApp) {
@@ -100,6 +105,12 @@ test.describe('TOV-020: Auth, Navigation & Onboarding (steps 03-05)', () => {
     await sellerSettings.getByLabel('Адрес', { exact: true }).fill('Москва, улица Тестовая, 1')
     await page.getByRole('button', { name: 'Сохранить локацию', exact: true }).click()
     await expect(page.getByText('Локация сохранена', { exact: true })).toBeVisible()
+    await sellerSettings.locator('input[type="file"]').setInputFiles({
+      name: 'location.png',
+      mimeType: 'image/png',
+      buffer: ONE_BY_ONE_PNG
+    })
+    await expect(sellerSettings.getByText('Фото загружено', { exact: true })).toBeVisible()
     await page.getByLabel('Контакт продавца').fill('@qa_cabinet_seller')
     await page.getByRole('button', { name: 'Добавить', exact: true }).click()
     await expect(sellerTab).toContainText('Готова к работе')
