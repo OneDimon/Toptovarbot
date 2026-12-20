@@ -576,7 +576,9 @@ def test_tc_6_4_downgrade_locked_min_rank_3_months_and_unpaid_zero_payout() -> N
         )
     ])
     assert m3_fail["results"][1]["earned_rank"] == "STAR_3"
-    assert m3_fail["results"][1]["locked_min_rank"] == "ASSISTANT"
+    # min(GOLD_DIRECTOR, GOLD_DIRECTOR, STAR_3) == STAR_3 (GOLD_DIRECTOR is NOT locked!)
+    assert m3_fail["results"][1]["locked_min_rank"] == "STAR_3"
+    assert m3_fail["results"][1]["new_rank"] == "STAR_3"
     assert m3_fail["results"][1]["new_rank"] == "STAR_3"
 
     # B) GOLD_DIRECTOR -> EMERALD_DIRECTOR -> GOLD_DIRECTOR locks GOLD_DIRECTOR forever!
