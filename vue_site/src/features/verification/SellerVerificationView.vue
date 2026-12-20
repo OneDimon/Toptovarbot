@@ -23,47 +23,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { apiClient } from '../../shared/api/client'
 import LoadingState from '../../shared/ui/LoadingState.vue'
+import { useSellerVerification } from './useSellerVerification'
 
-const task = ref(null)
-const loading = ref(true)
-const requesting = ref(false)
-const error = ref('')
-
-const fullLink = computed(() => (task.value?.qr_link ? `${window.location.origin}${task.value.qr_link}` : ''))
-
-async function loadMy() {
-  loading.value = true
-  try {
-    const { data } = await apiClient.get('/api/v1/verification/my')
-    task.value = data
-  } catch (_) {
-    task.value = null
-  } finally {
-    loading.value = false
-  }
-}
-
-async function requestQr() {
-  requesting.value = true
-  error.value = ''
-  try {
-    const { data } = await apiClient.post('/api/v1/verification/request')
-    task.value = data
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось запросить QR-верификацию.'
-  } finally {
-    requesting.value = false
-  }
-}
-
-onMounted(loadMy)
+const { task, loading, requesting, error, fullLink, requestQr } = useSellerVerification()
 </script>
 
-<style scoped>
-.seller-verification { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-.status-card { padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; display: grid; gap: 6px; }
-.error { color: #b91c1c; }
-</style>
+<style scoped src="./SellerVerificationView.css"></style>

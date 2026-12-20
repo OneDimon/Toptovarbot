@@ -74,192 +74,23 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { apiClient, generateUuid } from '../../shared/api/client'
 import LoadingState from '../../shared/ui/LoadingState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
+import { useSubscription } from './useSubscription'
 
-const loading = ref(true)
-const error = ref('')
-const status = ref(null)
-const buying = ref(false)
-const buyingPlan = ref('')
-const actionMsg = ref('')
-const actionErr = ref('')
-const needTopup = ref(false)
-
-async function loadStatus() {
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await apiClient.get('/api/v1/subscriptions/me')
-    status.value = data
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось загрузить данные подписки.'
-  } finally {
-    loading.value = false
-  }
-}
-
-async function buyPlan(plan, expectedPrice) {
-  actionMsg.value = ''
-  actionErr.value = ''
-  needTopup.value = false
-  buying.value = true
-  buyingPlan.value = plan
-
-  try {
-    const { data } = await apiClient.post(
-      '/api/v1/subscriptions/purchase',
-      { plan, expected_price: expectedPrice },
-      { headers: { 'Idempotency-Key': generateUuid() } }
-    )
-    actionMsg.value = `Подписка оформлена до ${formatDate(data.date_end_subscription)}. Остаток: ${data.coins_balance} коинов.`
-    await loadStatus()
-  } catch (err) {
-    const code = err.normalized?.code
-    if (code === 'price_changed') {
-      await loadStatus()
-      actionErr.value = 'Цена подписки обновилась. Проверьте новую стоимость и подтвердите покупку повторно.'
-    } else if (code === 'insufficient_balance') {
-      needTopup.value = true
-      actionErr.value = err.normalized?.message || 'Недостаточно коинов на балансе.'
-    } else {
-      actionErr.value = err.normalized?.message || 'Не удалось оформить подписку.'
-    }
-  } finally {
-    buying.value = false
-    buyingPlan.value = ''
-  }
-}
-
-function formatDate(iso) {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleString('ru-RU')
-  } catch (_) {
-    return iso
-  }
-}
-
-onMounted(loadStatus)
+const {
+  loading,
+  error,
+  status,
+  buying,
+  buyingPlan,
+  actionMsg,
+  actionErr,
+  needTopup,
+  loadStatus,
+  buyPlan,
+  formatDate
+} = useSubscription()
 </script>
 
-<style scoped>
-.tt-subscription {
-  display: grid;
-  gap: 16px;
-}
-
-.tt-subscription__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.tt-subscription__header h1,
-.tt-plan h2 {
-  margin: 0;
-}
-
-.tt-subscription__subtitle {
-  margin: 4px 0 0;
-  color: #475569;
-}
-
-.tt-link-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 6px 12px;
-  border: 1px solid #dbeafe;
-  border-radius: 10px;
-  background: #eff6ff;
-  color: #1e3a8a;
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.tt-card {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-}
-
-.tt-status-row,
-.tt-balance-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.tt-badge {
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tt-badge--active {
-  color: #166534;
-  background: #dcfce7;
-}
-
-.tt-badge--idle {
-  color: #854d0e;
-  background: #fef3c7;
-}
-
-.tt-muted {
-  margin: 0;
-  font-size: 14px;
-  color: #64748b;
-}
-
-.tt-inline-link {
-  color: #1d4ed8;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.tt-inline-link:hover {
-  text-decoration: underline;
-}
-
-.tt-plans-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
-}
-
-.tt-plan__price {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.tt-msg-ok {
-  margin: 0;
-  color: #166534;
-  font-weight: 600;
-}
-
-.tt-msg-err {
-  display: grid;
-  gap: 6px;
-  color: #b91c1c;
-  font-weight: 600;
-}
-
-.tt-msg-err p {
-  margin: 0;
-}
-</style>
+<style scoped src="./SubscriptionView.css"></style>

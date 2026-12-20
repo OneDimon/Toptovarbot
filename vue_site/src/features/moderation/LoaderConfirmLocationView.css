@@ -1,0 +1,32 @@
+.confirm-location { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.seller-picker { position: relative; display: grid; gap: 6px; }
+.seller-picker__hint { margin: 0; font-size: 13px; color: #475569; }
+.seller-picker__dropdown {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  display: grid;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.seller-picker__dropdown button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+.seller-picker__dropdown button:hover { background: #eff6ff; }
+.seller-picker__dropdown small { color: #64748b; font-size: 12px; }
+.confirm-location__form { display: grid; gap: 10px; }
+.error { color: #b91c1c; }
+.ok { color: #065f46; }

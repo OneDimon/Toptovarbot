@@ -1,0 +1,94 @@
+.tt-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.tt-card h2 {
+  margin: 0;
+}
+
+.tt-muted {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-tx-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tt-tx-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.tt-tx-item__top,
+.tt-tx-item__bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tt-tx-item__mid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tt-tx-amount {
+  font-weight: 700;
+}
+
+.tt-tx-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+}
+
+.tt-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tt-badge--completed {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.tt-badge--pending {
+  color: #854d0e;
+  background: #fef3c7;
+}
+
+.tt-badge--failed,
+.tt-badge--cancelled {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.tt-badge--refunded {
+  color: #1e3a8a;
+  background: #dbeafe;
+}
+
+.tt-btn-refund {
+  min-height: 32px !important;
+  padding: 4px 10px !important;
+  font-size: 13px;
+}

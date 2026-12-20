@@ -1,0 +1,39 @@
+.tt-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+}
+
+.tt-state__title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #991b1b;
+}
+
+.tt-state__desc {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: #b91c1c;
+}
+
+.tt-retry-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tt-retry-btn:hover {
+  background: #b91c1c;
+}

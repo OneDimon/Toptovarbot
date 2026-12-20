@@ -1,0 +1,63 @@
+.tt-home {
+  display: grid;
+  gap: 20px;
+}
+
+.tt-intro h1,
+.tt-intro p {
+  margin: 0;
+}
+
+.tt-intro h1 {
+  font-size: clamp(24px, 5vw, 32px);
+}
+
+.tt-intro p {
+  margin-top: 4px;
+  color: #475569;
+}
+
+.tt-intro__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tt-sub-badge {
+  display: inline-block;
+  margin-top: 6px !important;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #854d0e;
+  background: #fef3c7;
+}
+
+.tt-sub-badge.is-active {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.tt-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 16px;
+}
+
+.tt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  color: #1d4ed8;
+  background: #eff6ff;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}

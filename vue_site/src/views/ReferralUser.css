@@ -1,0 +1,155 @@
+.tt-referral {
+  display: grid;
+  gap: 16px;
+}
+
+.tt-referral__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tt-referral__header h1,
+.tt-card h2 {
+  margin: 0;
+}
+
+.tt-referral__subtitle {
+  margin: 4px 0 0;
+  color: #475569;
+}
+
+.tt-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.tt-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.tt-invite__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tt-invite__row input {
+  flex: 1 1 260px;
+}
+
+.tt-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.tt-metric {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+}
+
+.tt-metric__label {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-metric__value {
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.tt-next-rank p,
+.tt-tree-meta {
+  margin: 0;
+  color: #475569;
+}
+
+.tt-direct-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tt-direct-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.tt-direct-item__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tt-direct-item__name {
+  font-weight: 700;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+.tt-direct-item__name:hover {
+  text-decoration: underline;
+}
+
+.tt-direct-item__rating {
+  font-size: 13px;
+  color: #854d0e;
+  font-weight: 600;
+}
+
+.tt-direct-item__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.tt-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tt-badge--active {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.tt-badge--idle {
+  color: #475569;
+  background: #e2e8f0;
+}
+
+.tt-badge--status {
+  color: #1e3a8a;
+  background: #dbeafe;
+}

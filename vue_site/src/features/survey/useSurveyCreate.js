@@ -1,0 +1,101 @@
+import { onBeforeUnmount, ref } from 'vue'
+import { apiClient, normalizeApiError } from '../../shared/api/client'
+
+export function useSurveyCreate() {
+  const category = ref(null)
+  const productName = ref('')
+  const photoFieldRef = ref(null)
+  const photo = ref(null)
+  const preview = ref('')
+  const submitting = ref(false)
+  const error = ref('')
+  const createdSurvey = ref(null)
+  const statusLabels = { draft: 'Черновик', active: 'Опрос отправлен', cancelled: 'Опрос отменён' }
+  let uploadedPhotoUrl = ''
+
+  function releasePreview() {
+    if (preview.value) URL.revokeObjectURL(preview.value)
+    preview.value = ''
+  }
+
+  function clearPhoto() {
+    releasePreview()
+    photo.value = null
+    uploadedPhotoUrl = ''
+    photoFieldRef.value?.reset()
+    error.value = ''
+  }
+
+  function pickPhotoFile(file) {
+    releasePreview()
+    uploadedPhotoUrl = ''
+    photo.value = file
+    preview.value = URL.createObjectURL(file)
+    error.value = ''
+  }
+
+  async function sendSurvey(status) {
+    if (submitting.value) return
+    if (!category.value?.id || !productName.value) {
+      error.value = 'Выберите категорию из списка и введите название товара.'
+      return
+    }
+
+    submitting.value = true
+    error.value = ''
+    try {
+      if (photo.value && !uploadedPhotoUrl) {
+        const file = new FormData()
+        file.append('file', photo.value)
+        const { data } = await apiClient.post('/api/v1/surveys/photos', file, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        })
+        uploadedPhotoUrl = data.photo_url
+      }
+      const selected = category.value
+      const { data } = await apiClient.post('/api/v1/surveys', {
+        category_id: selected.id,
+        category_name: [selected.category_one, selected.category_two, selected.category_three].filter(Boolean).join(' → '),
+        product_name: productName.value,
+        photo_url: uploadedPhotoUrl || null,
+        status
+      })
+      createdSurvey.value = data
+    } catch (failure) {
+      const { status, message } = normalizeApiError(failure)
+      error.value = status === 413 ? 'Файл превышает допустимый размер.' : message
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  async function cancelDraft() {
+    submitting.value = true
+    error.value = ''
+    try {
+      const { data } = await apiClient.post(`/api/v1/surveys/${createdSurvey.value.id}/cancel`)
+      createdSurvey.value = data
+    } catch (failure) {
+      error.value = normalizeApiError(failure).message
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  onBeforeUnmount(releasePreview)
+
+  return {
+    category,
+    productName,
+    photoFieldRef,
+    preview,
+    submitting,
+    error,
+    createdSurvey,
+    statusLabels,
+    clearPhoto,
+    pickPhotoFile,
+    sendSurvey,
+    cancelDraft
+  }
+}

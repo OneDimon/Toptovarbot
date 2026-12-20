@@ -1,0 +1,66 @@
+.sections {
+  display: grid;
+  gap: 16px;
+}
+
+.card {
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 17px;
+}
+
+form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+input {
+  min-width: 0;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+button {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.required-legend { margin: 0 0 10px; font-size: 13px; color: #475569; }
+.required-mark { color: #dc2626; font-weight: 700; margin-left: 2px; }
+.field-title { display: inline-flex; align-items: baseline; gap: 2px; }
+.error { color: #b91c1c; }
+.success { color: #065f46; }

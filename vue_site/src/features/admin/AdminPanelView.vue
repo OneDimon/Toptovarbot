@@ -51,87 +51,28 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { apiClient, generateUuid } from '../../shared/api/client'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
 import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
+import { useAdminPanel } from './useAdminPanel'
 
-const tab = ref('checks')
-const checks = ref([])
-const comments = reactive({})
-const loading = ref(true)
-const loadError = ref('')
-const forbidden = ref(false)
-const busyId = ref(null)
-
-const targetUserId = ref('')
-const granting = ref(false)
-const grantError = ref('')
-const grantSuccess = ref('')
-
-async function loadChecks() {
-  loading.value = true
-  loadError.value = ''
-  forbidden.value = false
-  try {
-    const { data } = await apiClient.get('/api/v1/admin/location-checks', { params: { status: 'pending' } })
-    checks.value = data
-  } catch (err) {
-    if (err.normalized?.status === 403) forbidden.value = true
-    else loadError.value = err.normalized?.message || 'Не удалось загрузить очередь.'
-  } finally {
-    loading.value = false
-  }
-}
-
-async function decide(checkId, approved) {
-  busyId.value = checkId
-  try {
-    await apiClient.post(
-      `/api/v1/admin/location-checks/${checkId}/decision`,
-      { approved, comment_admin: comments[checkId] || null },
-      { headers: { 'Idempotency-Key': generateUuid() } }
-    )
-    await loadChecks()
-  } catch (err) {
-    loadError.value = err.normalized?.message || 'Не удалось сохранить решение.'
-  } finally {
-    busyId.value = null
-  }
-}
-
-async function grantAdmin() {
-  if (granting.value) return
-  granting.value = true
-  grantError.value = ''
-  grantSuccess.value = ''
-  try {
-    const { data } = await apiClient.post('/api/v1/admin/rights/grant', {
-      target_user_id: Number(targetUserId.value)
-    })
-    grantSuccess.value = data.already_admin
-      ? `У пользователя #${data.target_user_id} уже есть права администратора.`
-      : `Пользователю #${data.target_user_id} выданы права администратора.`
-    targetUserId.value = ''
-  } catch (err) {
-    grantError.value = err.normalized?.message || 'Не удалось выдать права.'
-  } finally {
-    granting.value = false
-  }
-}
-
-onMounted(loadChecks)
+const {
+  tab,
+  checks,
+  comments,
+  loading,
+  loadError,
+  forbidden,
+  busyId,
+  targetUserId,
+  granting,
+  grantError,
+  grantSuccess,
+  loadChecks,
+  decide,
+  grantAdmin
+} = useAdminPanel()
 </script>
 
-<style scoped>
-.admin-panel { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-.admin-panel__tabs, .admin-panel__actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.admin-panel__tabs button.active { background: #2563eb; color: #fff; }
-.admin-panel__list { list-style: none; padding: 0; display: grid; gap: 12px; }
-.admin-panel__list li { padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; display: grid; gap: 8px; }
-.admin-panel__grant { display: grid; gap: 10px; max-width: 360px; }
-.error { color: #b91c1c; }
-.ok { color: #065f46; }
-</style>
+<style scoped src="./AdminPanelView.css"></style>

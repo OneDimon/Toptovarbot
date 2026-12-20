@@ -1,0 +1,84 @@
+.tt-wallet {
+  display: grid;
+  gap: 16px;
+}
+
+.tt-wallet__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tt-wallet__header h1,
+.tt-card h2 {
+  margin: 0;
+}
+
+.tt-wallet__subtitle {
+  margin: 4px 0 0;
+  color: #475569;
+}
+
+.tt-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.tt-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.tt-balance-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.tt-balance-grid > div {
+  display: grid;
+  gap: 4px;
+}
+
+.tt-label {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-balance-value {
+  font-size: 24px;
+  color: #0f172a;
+}
+
+.tt-rate-value {
+  font-size: 18px;
+  color: #0f172a;
+}
+
+.tt-muted {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-help {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 14px;
+}

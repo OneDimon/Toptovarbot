@@ -12,32 +12,16 @@
   </div>
 </template>
 
-<script>
+<script setup>
+/* eslint-env vue/setup-compiler-macros */
 import TreeNode from './TreeNode.vue'
 
-export default {
-  name: 'ReferralTree',
-  components: { TreeNode },
-  props: {
-    treeData: {
-      type: Array,
-      default: () => []
-    }
+defineProps({
+  treeData: {
+    type: Array,
+    default: () => []
   }
-}
+})
 </script>
 
-<style scoped>
-.tt-referral-tree__list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tt-referral-tree__empty {
-  margin: 0;
-  color: #64748b;
-}
-</style>
+<style scoped src="./ReferralTree.css"></style>

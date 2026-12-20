@@ -50,80 +50,24 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { apiClient } from '../../shared/api/client'
 import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
+import { usePublicProfile } from './usePublicProfile'
 
-const route = useRoute()
-const filters = [
-  { value: 'all', label: 'Все' },
-  { value: 'seller', label: 'Продавец' },
-  { value: 'loader', label: 'Грузчик' },
-  { value: 'buyer', label: 'Покупатель' }
-]
-
-const profile = ref(null)
-const reviews = ref([])
-const role = ref('all')
-const page = ref(1)
-const hasNext = ref(false)
-const loading = ref(true)
-const error = ref('')
-
-async function loadReviews() {
-  const { data } = await apiClient.get(`/api/v1/users/${route.params.userId}/reviews`, {
-    params: { role: role.value, page: page.value, limit: 10 }
-  })
-  reviews.value = data.items
-  hasNext.value = data.has_next
-}
-
-async function loadAll() {
-  loading.value = true
-  error.value = ''
-  try {
-    const { data } = await apiClient.get(`/api/v1/users/${route.params.userId}/profile`)
-    profile.value = data
-    await loadReviews()
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось загрузить профиль.'
-  } finally {
-    loading.value = false
-  }
-}
-
-async function setRole(nextRole) {
-  role.value = nextRole
-  page.value = 1
-  error.value = ''
-  try {
-    await loadReviews()
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось загрузить отзывы.'
-  }
-}
-
-async function goPage(nextPage) {
-  page.value = nextPage
-  error.value = ''
-  try {
-    await loadReviews()
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось загрузить отзывы.'
-  }
-}
-
-onMounted(loadAll)
-watch(() => route.params.userId, loadAll)
+const {
+  filters,
+  profile,
+  reviews,
+  role,
+  page,
+  hasNext,
+  loading,
+  error,
+  loadAll,
+  setRole,
+  goPage
+} = usePublicProfile()
 </script>
 
-<style scoped>
-.public-profile { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-.public-profile__filters, .public-profile__pager { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.public-profile__filters button.active { background: #2563eb; color: #fff; }
-.public-profile__list { list-style: none; padding: 0; display: grid; gap: 10px; }
-.public-profile__list li { padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; }
-</style>
+<style scoped src="./PublicProfileView.css"></style>

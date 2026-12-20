@@ -1,0 +1,5 @@
+.public-profile { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.public-profile__filters, .public-profile__pager { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.public-profile__filters button.active { background: #2563eb; color: #fff; }
+.public-profile__list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.public-profile__list li { padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; }

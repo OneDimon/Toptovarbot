@@ -1,0 +1,9 @@
+.category-picker__field { position: relative; min-width: 0; }
+.category-picker__field label { display: block; margin-bottom: .45rem; color: #334155; font-weight: 650; }
+.category-picker__field input { width: 100%; }
+.category-picker__menu { position: absolute; z-index: 4; inset: calc(100% + 6px) 0 auto; max-height: 16rem; overflow: auto; overscroll-behavior: contain; background: #fff; border: 1px solid #dbe5f1; border-radius: 12px; box-shadow: 0 10px 24px #1725541a; }
+.category-picker__menu ul { list-style: none; padding: 0; margin: 0; }
+.category-picker__menu li { padding: .7rem .85rem; cursor: pointer; overflow-wrap: anywhere; }
+.category-picker__menu li + li { border-top: 1px solid #edf2f7; }
+.category-picker__menu li:hover, .category-picker__menu li[aria-selected="true"] { background: #eff6ff; color: #1d4ed8; }
+.category-picker__menu p { margin: 0; padding: .8rem; }

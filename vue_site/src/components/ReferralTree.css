@@ -1,0 +1,12 @@
+.tt-referral-tree__list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tt-referral-tree__empty {
+  margin: 0;
+  color: #64748b;
+}

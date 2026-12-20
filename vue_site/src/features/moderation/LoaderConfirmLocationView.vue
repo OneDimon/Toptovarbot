@@ -65,158 +65,30 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, ref } from 'vue'
-import { apiClient, generateUuid } from '../../shared/api/client'
 import FormField from '../../shared/ui/FormField.vue'
 import PhotoUploadField from '../../shared/ui/PhotoUploadField.vue'
+import { useLoaderConfirmLocation } from './useLoaderConfirmLocation'
 
-const query = ref('')
-const searching = ref(false)
-const dropdownOpen = ref(false)
-const sellers = ref([])
-const selected = ref(null)
-
-const textAddress = ref('')
-const commentLoader = ref('')
-const photoFile = ref(null)
-const previewUrl = ref('')
-const photoError = ref('')
-const photoRef = ref(null)
-
-const saving = ref(false)
-const error = ref('')
-const success = ref('')
-let debounceTimer = null
-
-function onQueryInput() {
-  selected.value = null
-  error.value = ''
-  success.value = ''
-  if (debounceTimer) clearTimeout(debounceTimer)
-  if (query.value.length < 2) {
-    sellers.value = []
-    dropdownOpen.value = false
-    return
-  }
-  debounceTimer = setTimeout(searchSellers, 250)
-}
-
-async function searchSellers() {
-  if (query.value.length < 2) return
-  searching.value = true
-  dropdownOpen.value = true
-  try {
-    const { data } = await apiClient.get('/api/v1/moderation/sellers/search', {
-      params: { q: query.value }
-    })
-    sellers.value = data
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось выполнить поиск.'
-    sellers.value = []
-  } finally {
-    searching.value = false
-  }
-}
-
-function selectSeller(seller) {
-  selected.value = seller
-  query.value = seller.name || seller.organization || `Продавец #${seller.seller_id}`
-  dropdownOpen.value = false
-  textAddress.value = seller.address || ''
-  error.value = ''
-  success.value = ''
-}
-
-function pickPhoto(file) {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  photoFile.value = file
-  previewUrl.value = URL.createObjectURL(file)
-  photoError.value = ''
-}
-
-function clearPhoto() {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  photoFile.value = null
-  previewUrl.value = ''
-  photoError.value = ''
-}
-
-onBeforeUnmount(() => {
-  if (debounceTimer) clearTimeout(debounceTimer)
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-})
-
-async function submitCheck() {
-  if (!selected.value || saving.value) return
-  if (!photoFile.value) {
-    photoError.value = 'Прикрепите фото проверки.'
-    return
-  }
-  saving.value = true
-  error.value = ''
-  success.value = ''
-  try {
-    const fd = new FormData()
-    fd.append('file', photoFile.value)
-    const { data: uploaded } = await apiClient.post('/api/v1/moderation/photos', fd, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
-    await apiClient.post(
-      '/api/v1/moderation/location-checks',
-      {
-        seller_id: selected.value.seller_id,
-        text_address: textAddress.value,
-        photo: uploaded.photo_url,
-        comment_loader: commentLoader.value || null
-      },
-      { headers: { 'Idempotency-Key': generateUuid() } }
-    )
-    success.value = 'Проверка отправлена администратору.'
-    selected.value = null
-    query.value = ''
-    sellers.value = []
-    clearPhoto()
-    photoRef.value?.reset()
-    commentLoader.value = ''
-  } catch (err) {
-    error.value = err.normalized?.message || 'Не удалось отправить проверку.'
-  } finally {
-    saving.value = false
-  }
-}
+const {
+  query,
+  searching,
+  dropdownOpen,
+  sellers,
+  selected,
+  textAddress,
+  commentLoader,
+  previewUrl,
+  photoError,
+  photoRef,
+  saving,
+  error,
+  success,
+  onQueryInput,
+  selectSeller,
+  pickPhoto,
+  clearPhoto,
+  submitCheck
+} = useLoaderConfirmLocation()
 </script>
 
-<style scoped>
-.confirm-location { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-.seller-picker { position: relative; display: grid; gap: 6px; }
-.seller-picker__hint { margin: 0; font-size: 13px; color: #475569; }
-.seller-picker__dropdown {
-  list-style: none;
-  margin: 0;
-  padding: 4px;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
-  display: grid;
-  gap: 2px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.seller-picker__dropdown button {
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  display: grid;
-  gap: 2px;
-}
-.seller-picker__dropdown button:hover { background: #eff6ff; }
-.seller-picker__dropdown small { color: #64748b; font-size: 12px; }
-.confirm-location__form { display: grid; gap: 10px; }
-.error { color: #b91c1c; }
-.ok { color: #065f46; }
-</style>
+<style scoped src="./LoaderConfirmLocationView.css"></style>

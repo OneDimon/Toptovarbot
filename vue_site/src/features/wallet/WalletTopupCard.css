@@ -1,0 +1,66 @@
+.tt-card {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.tt-card h2 {
+  margin: 0;
+}
+
+.tt-muted {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-topup-form {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+
+.tt-pending-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  background: #fffbeb;
+}
+
+.tt-pending-box__title {
+  margin: 0;
+}
+
+.tt-pending-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tt-btn-success {
+  color: #166534 !important;
+  background: #dcfce7 !important;
+  border-color: #bbf7d0 !important;
+}
+
+.tt-btn-warn {
+  color: #991b1b !important;
+  background: #fee2e2 !important;
+  border-color: #fecaca !important;
+}
+
+.tt-action-msg {
+  margin: 0;
+  color: #166534;
+  font-weight: 600;
+}
+
+.tt-action-err {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 600;
+}

@@ -1,0 +1,7 @@
+.verifier-tasks { max-width: 720px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+.verifier-tasks__token, .verifier-tasks__submit { display: grid; gap: 10px; }
+.verifier-tasks__active { padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; display: grid; gap: 10px; }
+.verifier-tasks__list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.verifier-tasks__list li { padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; display: grid; gap: 6px; }
+.error { color: #b91c1c; }
+.ok { color: #065f46; }
