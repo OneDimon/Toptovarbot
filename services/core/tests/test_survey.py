@@ -728,18 +728,15 @@ def test_tov035_survey_completion_notifications_and_enriched_results(
     survey_id = survey["id"]
 
     # Продавец отвечает на запрос
-    seller_login = client.post(
-        "/api/v1/auth/telegram-webapp",
-        json={"init_data": build_init_data(user_id=seller_id, bot_token=BOT_TOKEN)},
-    )
-    assert seller_login.status_code == 200
-    seller_headers = {"X-TT-CSRF": seller_login.cookies["tt_csrf"]}
-    reqs = client.get("/api/v1/surveys/seller/requests", params={"status": "pending"}).json()
+    reqs_resp = client.get(f"/internal/v1/surveys/seller/{seller_id}/requests", headers=HEADERS)
+    assert reqs_resp.status_code == 200
+    reqs = reqs_resp.json()
     assert len(reqs) == 1
     respond = client.post(
-        f"/api/v1/surveys/assignments/{reqs[0]['assignment_id']}/respond",
-        headers=seller_headers,
+        f"/internal/v1/surveys/assignments/{reqs[0]['assignment_id']}/respond",
+        headers=HEADERS,
         json={
+            "seller_id": seller_id,
             "response_type": "in_stock",
             "price": 2500,
             "quantity": 10,
