@@ -76,7 +76,7 @@ class ProductFeedItemDTO(BaseModel):
     category_three: str
     price: int
     photo_url: str
-    date_publication: date
+    date_publication: date | None = None
     published_at: datetime | None = None
     seller_organization: str | None = None
     seller_market: str | None = None

@@ -323,7 +323,7 @@ def list_product_feed(
                 category_three=row.get("category_three") or "",
                 price=int(row["price"]) if row.get("price") is not None else 0,
                 photo_url=photo_url,
-                date_publication=row["date_publication"],
+                date_publication=row.get("date_publication"),
                 published_at=row.get("published_at"),
                 seller_organization=seller_organization,
                 seller_market=seller_market,
