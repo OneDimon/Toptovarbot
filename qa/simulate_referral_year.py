@@ -237,7 +237,7 @@ def _persist_to_db(
             conn.execute("DELETE FROM referral WHERE user_id IN (SELECT user_id FROM users WHERE name LIKE 'SimUser %' AND user_id BETWEEN 1000000001 AND 1999999999)")
             conn.execute("DELETE FROM coins_wallet WHERE user_id IN (SELECT user_id FROM users WHERE name LIKE 'SimUser %' AND user_id BETWEEN 1000000001 AND 1999999999)")
             conn.execute("DELETE FROM users WHERE name LIKE 'SimUser %' AND user_id BETWEEN 1000000001 AND 1999999999")
-            conn.execute("DELETE FROM referral_monthly_snapshots WHERE period_key LIKE '2026-%' OR period_key = ANY(%s)", (period_keys,))
+            conn.execute("DELETE FROM referral_monthly_snapshots WHERE period_key LIKE '2026-%%' OR period_key = ANY(%s)", (period_keys,))
             conn.execute(
                 "DELETE FROM coin_transactions WHERE user_id = %s AND payment_id LIKE 'sim_year:%%'",
                 (root_user_id,),
