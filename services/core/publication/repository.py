@@ -323,7 +323,7 @@ class PublicationRepository:
                     FROM core_outbox
                     WHERE status = 'pending'
                       AND available_at <= NOW()
-                      AND aggregate_type <> 'survey'
+                      AND event_type NOT IN ('survey.intermediate_results', 'survey.final_results')
                     ORDER BY id ASC
                     LIMIT %s
                     FOR UPDATE SKIP LOCKED
