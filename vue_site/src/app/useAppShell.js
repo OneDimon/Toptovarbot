@@ -1,20 +1,72 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { sessionState } from '../shared/session'
 import {
-  unreadCount,
+  dismissLiveToast,
+  liveToast,
   refreshUnreadCount,
-  setUnreadCount
+  resetNotificationsState,
+  unreadCount
 } from '../features/notifications/notificationsStore'
+
+function isSafeInternalUrl(url) {
+  return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')
+}
+
+function getPollIntervalMs() {
+  if (typeof window === 'undefined') return 10000
+  const custom = Number(window.__TT_LIVE_POLL_MS)
+  return Number.isFinite(custom) && custom > 0 ? custom : 10000
+}
 
 export function useAppShell() {
   const route = useRoute()
+  const router = useRouter()
   const isKeyboardOpen = ref(false)
+  let pollTimer = null
 
   const showNav = computed(() => {
     if (route.meta && route.meta.hideNav) return false
     return Boolean(sessionState.user)
   })
+
+  function pollNow() {
+    if (showNav.value && typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+      refreshUnreadCount({ notifyOnIncrease: true })
+    }
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  function startPolling() {
+    stopPolling()
+    if (typeof window === 'undefined') return
+    pollTimer = setInterval(pollNow, getPollIntervalMs())
+  }
+
+  function openLiveToast() {
+    const target = liveToast.value?.action_url
+    dismissLiveToast()
+    router.push(isSafeInternalUrl(target) ? target : '/notifications')
+  }
+
+  watch(
+    showNav,
+    (visible) => {
+      if (visible) {
+        startPolling()
+      } else {
+        stopPolling()
+        resetNotificationsState()
+      }
+    },
+    { immediate: true }
+  )
 
   watch(
     [showNav, () => route.fullPath],
@@ -22,7 +74,7 @@ export function useAppShell() {
       if (showNav.value) {
         refreshUnreadCount()
       } else {
-        setUnreadCount(0)
+        resetNotificationsState()
       }
     },
     { immediate: true }
@@ -58,6 +110,12 @@ export function useAppShell() {
     }, 100)
   }
 
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      pollNow()
+    }
+  }
+
   onMounted(() => {
     if (typeof window !== 'undefined') {
       baseHeight = window.innerHeight
@@ -66,22 +124,30 @@ export function useAppShell() {
       }
       document.addEventListener('focusin', onFocusIn)
       document.addEventListener('focusout', onFocusOut)
+      window.addEventListener('focus', pollNow)
+      document.addEventListener('visibilitychange', onVisibilityChange)
     }
   })
 
   onBeforeUnmount(() => {
+    stopPolling()
     if (typeof window !== 'undefined') {
       if (window.visualViewport) {
         window.visualViewport.removeEventListener('resize', updateKeyboardState)
       }
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', onFocusOut)
+      window.removeEventListener('focus', pollNow)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   })
 
   return {
     showNav,
     isKeyboardOpen,
-    unreadCount
+    unreadCount,
+    liveToast,
+    dismissLiveToast,
+    openLiveToast
   }
 }

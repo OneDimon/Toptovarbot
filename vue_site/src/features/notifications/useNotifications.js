@@ -1,4 +1,4 @@
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { normalizeApiError } from '../../shared/api/client'
 import {
@@ -6,7 +6,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead
 } from './api'
-import { setUnreadCount, unreadCount } from './notificationsStore'
+import { lastSyncTick, setUnreadCount, unreadCount } from './notificationsStore'
 
 function isSafeInternalUrl(url) {
   return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')
@@ -43,10 +43,12 @@ export function useNotifications() {
     }
   }
 
-  async function loadNotifications() {
+  async function loadNotifications({ silent = false } = {}) {
     const requestId = ++activeRequestId
-    loading.value = true
-    error.value = ''
+    if (!silent) {
+      loading.value = true
+      error.value = ''
+    }
     try {
       const data = await fetchNotifications(buildParams())
       if (requestId !== activeRequestId) return
@@ -55,12 +57,15 @@ export function useNotifications() {
         : (Array.isArray(data) ? data : [])
       items.value = list
       total.value = typeof data?.total === 'number' ? data.total : list.length
+      error.value = ''
       syncUnreadFromResponse(data)
     } catch (err) {
       if (requestId !== activeRequestId) return
-      error.value = normalizeApiError(err).message
+      if (!silent) {
+        error.value = normalizeApiError(err).message
+      }
     } finally {
-      if (requestId === activeRequestId) {
+      if (requestId === activeRequestId && (!silent || loading.value)) {
         loading.value = false
       }
     }
@@ -131,6 +136,10 @@ export function useNotifications() {
     unreadOnly.value = Boolean(flag)
     await loadNotifications()
   }
+
+  watch(lastSyncTick, () => {
+    loadNotifications({ silent: true })
+  })
 
   onMounted(loadNotifications)
 

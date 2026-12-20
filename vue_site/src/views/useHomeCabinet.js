@@ -1,7 +1,14 @@
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiClient } from '../shared/api/client'
 import { sessionState } from '../shared/session'
 import { getRoleSettings, roleDefinitions } from '../shared/roleSettings'
+import { lastSyncTick } from '../features/notifications/notificationsStore'
+
+function getPollIntervalMs() {
+  if (typeof window === 'undefined') return 10000
+  const custom = Number(window.__TT_LIVE_POLL_MS)
+  return Number.isFinite(custom) && custom > 0 ? custom : 10000
+}
 
 const roleMeta = {
   buyer: {
@@ -114,7 +121,62 @@ export function useHomeCabinet() {
     }
   }
 
-  onMounted(loadRoles)
+  let pollTimer = null
+  let inFlightSurveyCount = null
+
+  async function refreshPendingSurveyCount() {
+    if (settings.value?.seller?.ready !== true) return
+    if (inFlightSurveyCount) return inFlightSurveyCount
+    inFlightSurveyCount = (async () => {
+      try {
+        const countResp = await apiClient
+          .get('/api/v1/surveys/seller/requests/count')
+          .catch(() => null)
+        if (countResp?.data && countResp.data.pending_count !== undefined) {
+          pendingSurveyCount.value = Number(countResp.data.pending_count || 0)
+        }
+      } finally {
+        inFlightSurveyCount = null
+      }
+    })()
+    return inFlightSurveyCount
+  }
+
+  function pollPendingSurveyCount() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    if (settings.value?.seller?.ready !== true) return
+    refreshPendingSurveyCount()
+  }
+
+  function onVisibilityChange() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      pollPendingSurveyCount()
+    }
+  }
+
+  watch(lastSyncTick, () => {
+    refreshPendingSurveyCount()
+  })
+
+  onMounted(() => {
+    loadRoles()
+    if (typeof window !== 'undefined') {
+      pollTimer = setInterval(pollPendingSurveyCount, getPollIntervalMs())
+      window.addEventListener('focus', pollPendingSurveyCount)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+  })
+
+  onBeforeUnmount(() => {
+    if (pollTimer) {
+      clearInterval(pollTimer)
+      pollTimer = null
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', pollPendingSurveyCount)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  })
 
   return {
     sessionState,
@@ -125,6 +187,7 @@ export function useHomeCabinet() {
     subscriptionBadge,
     pendingSurveyCount,
     roles,
-    loadRoles
+    loadRoles,
+    refreshPendingSurveyCount
   }
 }

@@ -33,6 +33,19 @@
       </div>
     </header>
 
+    <div v-if="showNav && liveToast" class="tt-live-toast" role="status" aria-live="polite">
+      <div class="tt-live-toast__body">
+        <strong>{{ liveToast.title }}</strong>
+        <p v-if="liveToast.body">{{ liveToast.body }}</p>
+      </div>
+      <div class="tt-live-toast__actions">
+        <button type="button" class="tt-live-toast__open" @click="openLiveToast">
+          {{ liveToast.action_label || 'Открыть' }}
+        </button>
+        <button type="button" class="tt-live-toast__close" aria-label="Закрыть уведомление" @click="dismissLiveToast">×</button>
+      </div>
+    </div>
+
     <main class="tt-main">
       <div class="tt-container">
         <slot />
@@ -55,7 +68,14 @@
 <script setup>
 import { useAppShell } from './useAppShell'
 
-const { showNav, isKeyboardOpen, unreadCount } = useAppShell()
+const {
+  showNav,
+  isKeyboardOpen,
+  unreadCount,
+  liveToast,
+  dismissLiveToast,
+  openLiveToast
+} = useAppShell()
 </script>
 
 <style scoped src="./AppShell.css"></style>

@@ -1,5 +1,12 @@
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
+import { lastSyncTick } from '../notifications/notificationsStore'
+
+function getPollIntervalMs() {
+  if (typeof window === 'undefined') return 10000
+  const custom = Number(window.__TT_LIVE_POLL_MS)
+  return Number.isFinite(custom) && custom > 0 ? custom : 10000
+}
 
 export function useSellerRequests() {
   const requests = ref([])
@@ -17,6 +24,8 @@ export function useSellerRequests() {
   const photoError = ref('')
   let uploadedPhotoUrl = ''
   let timerId = null
+  let pollTimerId = null
+  let syncing = false
 
   const currentRequest = computed(() => requests.value[currentIndex.value] || null)
   const currentDraft = computed(() => (
@@ -110,6 +119,54 @@ export function useSellerRequests() {
     }
   }
 
+  async function syncRequestsSilently() {
+    if (syncing || submitting.value || loading.value) return
+    syncing = true
+    try {
+      const activeId = currentRequest.value?.assignment_id
+      const { data } = await apiClient.get('/api/v1/surveys/seller/requests?status=pending')
+      if (submitting.value) return
+      const list = Array.isArray(data) ? data : []
+      requests.value = list
+      for (const item of list) {
+        ensureDraft(item)
+      }
+      if (activeId !== undefined && activeId !== null) {
+        const nextIdx = list.findIndex((item) => item.assignment_id === activeId)
+        if (nextIdx !== -1) {
+          currentIndex.value = nextIdx
+        } else if (list.length === 0) {
+          currentIndex.value = 0
+        } else if (currentIndex.value >= list.length) {
+          currentIndex.value = list.length - 1
+        }
+      } else if (list.length === 0) {
+        currentIndex.value = 0
+      } else if (currentIndex.value >= list.length) {
+        currentIndex.value = list.length - 1
+      }
+    } catch (_) {
+      // silent background sync
+    } finally {
+      syncing = false
+    }
+  }
+
+  function pollRequests() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    syncRequestsSilently()
+  }
+
+  function onVisibilityChange() {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      pollRequests()
+    }
+  }
+
+  watch(lastSyncTick, () => {
+    syncRequestsSilently()
+  })
+
   function prevRequest() {
     if (requests.value.length <= 1) return
     clearPhoto()
@@ -196,12 +253,25 @@ export function useSellerRequests() {
     timerId = setInterval(() => {
       nowMs.value = Date.now()
     }, 1000)
+    if (typeof window !== 'undefined') {
+      pollTimerId = setInterval(pollRequests, getPollIntervalMs())
+      window.addEventListener('focus', pollRequests)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
   })
 
   onBeforeUnmount(() => {
     if (timerId) {
       clearInterval(timerId)
       timerId = null
+    }
+    if (pollTimerId) {
+      clearInterval(pollTimerId)
+      pollTimerId = null
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', pollRequests)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
     releasePreview()
   })
