@@ -290,3 +290,85 @@ def test_cat_05_outbox_idempotency_and_delivery_statuses(client, monkeypatch):
     assert prod_after_ok.status_code == 200
     assert prod_after_ok.json()["publication_status"] == "published"
     assert prod_after_ok.json()["published_at"] is not None
+
+
+def test_tov035_worker_delivers_uploaded_product_photo_via_sendphoto():
+    """TOV-035: OutboxWorker fetches /api/v1/products/{id}/photo and posts multipart sendPhoto."""
+    from unittest.mock import patch
+    import json
+
+    class _FakeResp:
+        def __init__(self, status_code, *, content=b"", headers=None, json_data=None, text=""):
+            self.status_code = status_code
+            self.content = content
+            self.headers = headers or {}
+            self._json_data = json_data
+            self.text = text
+
+        def json(self):
+            return self._json_data if self._json_data is not None else {}
+
+    def _run_case(content_type: str, photo_status: int = 200, body: bytes = b"\x89PNG\r\n\x1a\n"):
+        calls = {"get": [], "post": []}
+
+        def _fake_get(self, url, *args, **kwargs):
+            calls["get"].append(url)
+            return _FakeResp(
+                photo_status,
+                content=body if photo_status == 200 else b"",
+                headers={"content-type": content_type},
+            )
+
+        def _fake_post(self, url, *args, **kwargs):
+            calls["post"].append((url, kwargs))
+            return _FakeResp(200, json_data={"ok": True, "result": {"message_id": 1}})
+
+        worker = OutboxWorker(
+            core_base_url="http://127.0.0.1:8100",
+            service_token=SERVICE_TOKEN,
+            bot_token=BOT_TOKEN,
+            channel="@testovarov",
+            link_bot="https://t.me/BotTovarks_bot",
+        )
+        event = {
+            "id": 7,
+            "event_type": "product.published",
+            "payload": {
+                "product_id": 241,
+                "name": "Тестовый товар",
+                "description": "Описание",
+                "price": 30000,
+                "photo": "/api/v1/products/photos/11111111-2222-3333-4444-555555555555",
+            },
+        }
+        with patch.object(httpx.Client, "get", _fake_get), patch.object(
+            httpx.Client, "post", _fake_post
+        ):
+            res = worker.deliver_event(event)
+        return res, calls
+
+    # POS: PNG photo fetched and sent via multipart sendPhoto with reply_markup
+    (status, err), calls = _run_case("image/png; charset=binary")
+    assert (status, err) == ("published", None)
+    assert calls["get"] == ["http://127.0.0.1:8100/api/v1/products/241/photo"]
+    assert len(calls["post"]) == 1
+    post_url, post_kwargs = calls["post"][0]
+    assert post_url.endswith("/sendPhoto")
+    assert post_kwargs["files"]["photo"][0] == "product.png"
+    assert post_kwargs["files"]["photo"][2] == "image/png"
+    markup = json.loads(post_kwargs["data"]["reply_markup"])
+    assert markup["inline_keyboard"][0][0]["url"] == "https://t.me/BotTovarks_bot"
+
+    # BND: WebP and JPEG extensions
+    (status_w, _), calls_w = _run_case("image/webp")
+    assert status_w == "published"
+    assert calls_w["post"][0][1]["files"]["photo"][0] == "product.webp"
+    (status_j, _), calls_j = _run_case("image/jpeg")
+    assert status_j == "published"
+    assert calls_j["post"][0][1]["files"]["photo"][0] == "product.jpg"
+
+    # NEG: missing photo (404) fails without sending text-only message
+    (status_404, err_404), calls_404 = _run_case("image/png", photo_status=404)
+    assert status_404 == "failed"
+    assert "404" in (err_404 or "")
+    assert calls_404["post"] == []

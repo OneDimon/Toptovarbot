@@ -128,6 +128,46 @@ class OutboxWorker:
                             data=data,
                             files={"photo": (photo_path.name, f, "image/jpeg")},
                         )
+                elif photo.startswith("/api/v1/products/photos/") and payload.get("product_id"):
+                    import json
+
+                    product_id = payload.get("product_id")
+                    photo_resp = client.get(
+                        f"{self.core_base_url}/api/v1/products/{product_id}/photo"
+                    )
+                    if photo_resp.status_code >= 500:
+                        return "pending", self._sanitize_error(
+                            f"Product photo fetch server error: HTTP {photo_resp.status_code}"
+                        )
+                    if photo_resp.status_code >= 400 or not photo_resp.content:
+                        return "failed", self._sanitize_error(
+                            f"Product photo fetch failed (HTTP {photo_resp.status_code})"
+                        )
+                    content_type = (
+                        photo_resp.headers.get("content-type", "image/jpeg")
+                        .split(";", 1)[0]
+                        .strip()
+                        .lower()
+                    )
+                    if content_type == "image/png":
+                        filename = "product.png"
+                    elif content_type == "image/webp":
+                        filename = "product.webp"
+                    else:
+                        filename = "product.jpg"
+                        if not content_type.startswith("image/"):
+                            content_type = "image/jpeg"
+                    data = {
+                        "chat_id": self.channel,
+                        "caption": caption,
+                    }
+                    if reply_markup is not None:
+                        data["reply_markup"] = json.dumps(reply_markup)
+                    resp = client.post(
+                        f"{tg_base}/sendPhoto",
+                        data=data,
+                        files={"photo": (filename, photo_resp.content, content_type)},
+                    )
                 elif photo.startswith(("http://", "https://")) or (
                     photo and "/" not in photo and "\\" not in photo
                 ):
