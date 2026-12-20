@@ -17,15 +17,8 @@
       <section v-if="summary" class="tt-card tt-invite">
         <h2>Ваша реферальная ссылка</h2>
         <div class="tt-invite__row">
-          <input
-            type="text"
-            readonly
-            :value="summary.invite_link"
-            aria-label="Реферальная ссылка"
-          />
-          <button type="button" @click="copyInviteLink">
-            {{ copied ? 'Скопировано' : 'Скопировать ссылку' }}
-          </button>
+          <input type="text" readonly :value="summary.invite_link" aria-label="Реферальная ссылка" />
+          <button type="button" @click="copyInviteLink">{{ copied ? 'Скопировано' : 'Скопировать ссылку' }}</button>
         </div>
       </section>
 
@@ -60,9 +53,7 @@
         </article>
         <article class="tt-metric">
           <span class="tt-metric__label">Прямые рефералы</span>
-          <strong class="tt-metric__value">
-            {{ summary.total_direct }} ({{ summary.active_direct }} акт. / {{ summary.inactive_direct }} неакт.)
-          </strong>
+          <strong class="tt-metric__value">{{ summary.total_direct }} ({{ summary.active_direct }} акт. / {{ summary.inactive_direct }} неакт.)</strong>
         </article>
         <article class="tt-metric">
           <span class="tt-metric__label">НСО (накоп.)</span>
@@ -109,6 +100,18 @@
         </div>
       </section>
 
+      <ReferralFilterBar
+        v-model:q="q"
+        v-model:status="status"
+        v-model:active="active"
+        v-model:sort="sort"
+        v-model:directLimit="directLimit"
+        v-model:childrenLimit="childrenLimit"
+        :disabled="loading || filtering"
+        @apply="applyFilters"
+        @reset="resetFilters"
+      />
+
       <section v-if="summary" class="tt-card">
         <h2>Прямые рефералы</h2>
         <EmptyState
@@ -119,16 +122,12 @@
         <ul v-else class="tt-direct-list">
           <li v-for="item in summary.direct_referrals" :key="item.user_id" class="tt-direct-item">
             <div class="tt-direct-item__main">
-              <router-link :to="`/users/${item.user_id}`" class="tt-direct-item__name">
-                {{ item.name }}
-              </router-link>
+              <router-link :to="`/users/${item.user_id}`" class="tt-direct-item__name">{{ item.name }}</router-link>
               <span class="tt-badge" :class="item.active ? 'tt-badge--active' : 'tt-badge--idle'">
                 {{ item.active ? 'Активен' : 'Неактивен' }}
               </span>
               <span class="tt-badge tt-badge--status">{{ item.status }}</span>
-              <span v-if="item.rating_count > 0" class="tt-direct-item__rating">
-                ★ {{ item.rating_avg.toFixed(1) }} ({{ item.rating_count }})
-              </span>
+              <span v-if="item.rating_count > 0" class="tt-direct-item__rating">★ {{ item.rating_avg.toFixed(1) }} ({{ item.rating_count }})</span>
             </div>
             <div class="tt-direct-item__stats">
               <span>ЛО: {{ item.points }}</span>
@@ -144,13 +143,18 @@
         <p v-if="treeMeta" class="tt-tree-meta">
           Участников в дереве: {{ treeMeta.total_nodes }} · Глубина: {{ treeMeta.max_depth }}
         </p>
-        <ReferralTree :treeData="treeData" />
+        <ReferralTree
+          :treeData="treeData"
+          :on-load-children="loadTreeChildren"
+          :children-limit="childrenLimit"
+        />
       </section>
     </template>
   </section>
 </template>
 
 <script setup>
+import ReferralFilterBar from '../components/ReferralFilterBar.vue'
 import ReferralTree from '../components/ReferralTree.vue'
 import LoadingState from '../shared/ui/LoadingState.vue'
 import ErrorState from '../shared/ui/ErrorState.vue'
@@ -158,14 +162,9 @@ import EmptyState from '../shared/ui/EmptyState.vue'
 import { useReferralCabinet } from './useReferralCabinet'
 
 const {
-  loading,
-  error,
-  summary,
-  treeData,
-  treeMeta,
-  copied,
-  loadData,
-  copyInviteLink
+  loading, filtering, error, summary, treeData, treeMeta, copied,
+  q, status, active, sort, directLimit, childrenLimit,
+  loadData, applyFilters, resetFilters, loadTreeChildren, copyInviteLink
 } = useReferralCabinet()
 </script>
 

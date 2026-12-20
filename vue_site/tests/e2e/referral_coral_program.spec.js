@@ -28,10 +28,13 @@ async function stubCoralProgramApi(page, options = {}) {
     month_price: 120
   }
 
+  const requests = options.requests || { me: [], tree: [], children: [], activity: [] }
+
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const method = request.method()
-    const pathname = new URL(request.url()).pathname
+    const url = new URL(request.url())
+    const pathname = url.pathname
 
     if (pathname === '/api/v1/auth/telegram-webapp' && method === 'POST') {
       return route.fulfill({ json: { user: profile, onboarding_required: false } })
@@ -52,6 +55,10 @@ async function stubCoralProgramApi(page, options = {}) {
       return route.fulfill({ json: { unread_count: 0 } })
     }
     if (pathname === '/api/v1/referral/tree' && method === 'GET') {
+      requests.tree.push(url.toString())
+      if (typeof options.treeHandler === 'function') {
+        return route.fulfill({ json: options.treeHandler(url) })
+      }
       return route.fulfill({
         json: {
           total_nodes: 1,
@@ -66,13 +73,23 @@ async function stubCoralProgramApi(page, options = {}) {
               group_points: 520,
               sop: 3100,
               level: 0,
+              children_count: 0,
+              has_more_children: false,
               children: []
             }
           ]
         }
       })
     }
+    if (pathname === '/api/v1/referral/tree/children' && method === 'GET') {
+      requests.children.push(url.toString())
+      if (typeof options.childrenHandler === 'function') {
+        return route.fulfill({ json: options.childrenHandler(url) })
+      }
+      return route.fulfill({ json: { items: [], total: 0, has_more: false } })
+    }
     if (pathname === '/api/v1/referral/me' && method === 'GET') {
+      requests.me.push(url.toString())
       return route.fulfill({
         json: {
           user_id: profile.user_id,
@@ -144,6 +161,16 @@ async function stubCoralProgramApi(page, options = {}) {
           coins_balance: subscriptionState.coins_balance
         }
       })
+    }
+    if (pathname === '/api/v1/admin/location-checks' && method === 'GET') {
+      return route.fulfill({ json: [] })
+    }
+    if (pathname === '/api/v1/admin/activity-events' && method === 'GET') {
+      requests.activity.push(url.toString())
+      return route.fulfill({ json: { items: [], total: 0 } })
+    }
+    if (pathname === '/api/v1/admin/activity-events/summary' && method === 'GET') {
+      return route.fulfill({ json: { by_category: {}, by_status: {} } })
     }
     return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Not found' } } })
   })
@@ -220,5 +247,196 @@ test.describe('TOV-034: Coral Club v.11.1 referral metrics & progressive subscri
     const monthCard = page.locator('.tt-plan', { hasText: 'Подписка на месяц' })
     await expect(monthCard).toContainText('120 коинов')
     await expect(monthCard.getByRole('button', { name: 'Купить за 120 коинов' })).toBeVisible()
+  })
+
+  test('POS: /referral filter bar renders controls and sends query params on apply', async ({ page }) => {
+    const requests = { me: [], tree: [], children: [], activity: [] }
+    await stubCoralProgramApi(page, { requests })
+    await page.goto('/referral')
+
+    const filterBar = page.locator('.tt-filter-bar')
+    await expect(filterBar).toBeVisible()
+    await expect(filterBar.getByPlaceholder('Поиск по имени или ID...')).toBeVisible()
+    await expect(filterBar.getByLabel('Статус')).toBeVisible()
+    await expect(filterBar.getByLabel('Активность')).toBeVisible()
+    await expect(filterBar.getByLabel('Сортировка')).toBeVisible()
+    await expect(filterBar.getByLabel('Список прямых')).toBeVisible()
+    await expect(filterBar.getByLabel('Узлов на уровень')).toBeVisible()
+
+    await filterBar.getByPlaceholder('Поиск по имени или ID...').fill('Директор')
+    await filterBar.getByLabel('Статус').selectOption('DIRECTOR')
+    await filterBar.getByLabel('Активность').selectOption('active')
+    await filterBar.getByLabel('Сортировка').selectOption('nso_desc')
+    await filterBar.getByLabel('Список прямых').selectOption('20')
+    await filterBar.getByLabel('Узлов на уровень').selectOption('5')
+    await filterBar.getByRole('button', { name: 'Применить' }).click()
+
+    await expect.poll(() => requests.me.length).toBeGreaterThanOrEqual(2)
+    await expect.poll(() => requests.tree.length).toBeGreaterThanOrEqual(2)
+
+    const lastMeUrl = new URL(requests.me[requests.me.length - 1])
+    expect(lastMeUrl.searchParams.get('q')).toBe('Директор')
+    expect(lastMeUrl.searchParams.get('status')).toBe('DIRECTOR')
+    expect(lastMeUrl.searchParams.get('active')).toBe('active')
+    expect(lastMeUrl.searchParams.get('sort')).toBe('nso_desc')
+    expect(lastMeUrl.searchParams.get('limit')).toBe('20')
+    expect(lastMeUrl.searchParams.get('offset')).toBe('0')
+
+    const lastTreeUrl = new URL(requests.tree[requests.tree.length - 1])
+    expect(lastTreeUrl.searchParams.get('children_limit')).toBe('5')
+    expect(lastTreeUrl.searchParams.get('q')).toBe('Директор')
+    expect(lastTreeUrl.searchParams.get('status')).toBe('DIRECTOR')
+    expect(lastTreeUrl.searchParams.get('active')).toBe('active')
+    expect(lastTreeUrl.searchParams.get('sort')).toBe('nso_desc')
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow).toBe(false)
+  })
+
+  test('POS: lazy referral tree expands nested node and loads more children', async ({ page }) => {
+    const requests = { me: [], tree: [], children: [], activity: [] }
+    await stubCoralProgramApi(page, {
+      requests,
+      treeHandler: () => ({
+        total_nodes: 5,
+        max_depth: 3,
+        tree: [
+          {
+            user_id: 1001,
+            name: 'Лидер Корня',
+            active: true,
+            status: 'BRONZE_MASTER',
+            points: 100,
+            group_points: 1800,
+            sop: 4500,
+            level: 0,
+            children_count: 1,
+            has_more_children: false,
+            children: [
+              {
+                user_id: 2001,
+                name: 'Директор 1',
+                active: true,
+                status: 'DIRECTOR',
+                points: 70,
+                group_points: 520,
+                sop: 3100,
+                level: 1,
+                children_count: 3,
+                has_more_children: true,
+                children: []
+              }
+            ]
+          }
+        ]
+      }),
+      childrenHandler: (url) => {
+        const offset = Number(url.searchParams.get('offset') || '0')
+        if (offset === 0) {
+          return {
+            items: [
+              {
+                user_id: 3001,
+                name: 'Партнёр 1',
+                active: true,
+                status: 'STAR_2',
+                points: 50,
+                group_points: 100,
+                sop: 200,
+                level: 2,
+                children_count: 0,
+                has_more_children: false,
+                children: []
+              },
+              {
+                user_id: 3002,
+                name: 'Партнёр 2',
+                active: false,
+                status: 'STAR_1',
+                points: 20,
+                group_points: 20,
+                sop: 40,
+                level: 2,
+                children_count: 0,
+                has_more_children: false,
+                children: []
+              }
+            ],
+            total: 3,
+            has_more: true
+          }
+        }
+        return {
+          items: [
+            {
+              user_id: 3003,
+              name: 'Партнёр 3',
+              active: true,
+              status: 'STAR_3',
+              points: 80,
+              group_points: 150,
+              sop: 300,
+              level: 2,
+              children_count: 0,
+              has_more_children: false,
+              children: []
+            }
+          ],
+          total: 3,
+          has_more: false
+        }
+      }
+    })
+
+    await page.goto('/referral')
+
+    const treeSection = page.locator('.tt-referral-tree')
+    await expect(treeSection).toContainText('Лидер Корня')
+    await expect(treeSection).toContainText('Директор 1')
+    await expect(treeSection).toContainText('Детей: 3')
+    await expect(treeSection).not.toContainText('Партнёр 1')
+
+    await treeSection.getByRole('button', { name: 'Развернуть (3)' }).click()
+
+    await expect.poll(() => requests.children.length).toBe(1)
+    const firstChildrenUrl = new URL(requests.children[0])
+    expect(firstChildrenUrl.searchParams.get('parent_id')).toBe('2001')
+    expect(firstChildrenUrl.searchParams.get('offset')).toBe('0')
+    expect(firstChildrenUrl.searchParams.get('limit')).toBe('10')
+
+    await expect(treeSection).toContainText('Партнёр 1')
+    await expect(treeSection).toContainText('Партнёр 2')
+
+    const loadMoreBtn = treeSection.getByRole('button', { name: 'Показать ещё (1)' })
+    await expect(loadMoreBtn).toBeVisible()
+    await loadMoreBtn.click()
+
+    await expect.poll(() => requests.children.length).toBe(2)
+    const secondChildrenUrl = new URL(requests.children[1])
+    expect(secondChildrenUrl.searchParams.get('parent_id')).toBe('2001')
+    expect(secondChildrenUrl.searchParams.get('offset')).toBe('2')
+    expect(secondChildrenUrl.searchParams.get('limit')).toBe('10')
+
+    await expect(treeSection).toContainText('Партнёр 1')
+    await expect(treeSection).toContainText('Партнёр 2')
+    await expect(treeSection).toContainText('Партнёр 3')
+    await expect(treeSection.getByRole('button', { name: /Показать ещё/ })).toHaveCount(0)
+  })
+
+  test('POS: /admin activity log tab includes referral category filter option', async ({ page }) => {
+    const requests = { me: [], tree: [], children: [], activity: [] }
+    await stubCoralProgramApi(page, { requests })
+    await page.goto('/admin')
+
+    await page.getByRole('button', { name: 'Журнал операций' }).click()
+    const categorySelect = page.getByLabel('Категория')
+    await expect(categorySelect).toBeVisible()
+    await expect(categorySelect.locator('option[value="referral"]')).toHaveText('Рефералка')
+
+    await categorySelect.selectOption('referral')
+    await page.getByRole('button', { name: 'Применить' }).click()
+    await expect.poll(() => requests.activity.length).toBeGreaterThanOrEqual(2)
+    const lastActivityUrl = new URL(requests.activity[requests.activity.length - 1])
+    expect(lastActivityUrl.searchParams.get('category')).toBe('referral')
   })
 })

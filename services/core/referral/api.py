@@ -3,10 +3,15 @@ from fastapi import APIRouter, Depends, Query, Request
 from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session
 from core.referral.monthly import run_monthly_referral_calculation
-from core.referral.operations import get_referral_summary, get_referral_tree
+from core.referral.operations import (
+    get_referral_summary,
+    get_referral_tree,
+    get_referral_tree_children,
+)
 from core.referral.schemas import (
     MonthlyRunRequest,
     MonthlyRunResponse,
+    ReferralChildrenPageResponse,
     ReferralSummaryDTO,
     ReferralTreeResponse,
 )
@@ -22,10 +27,25 @@ internal_router = APIRouter(
 @public_router.get("/me", response_model=ReferralSummaryDTO)
 def public_get_my_referral_summary(
     request: Request,
+    q: str = Query(default=""),
+    status: str = Query(default=""),
+    active: str = Query(default=""),
+    sort: str = Query(default="points_desc"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     session: SessionUser = Depends(get_current_session),
 ) -> ReferralSummaryDTO:
     with request.app.state.db_pool.connection() as conn:
-        return get_referral_summary(conn, session.user_id)
+        return get_referral_summary(
+            conn,
+            session.user_id,
+            q=q,
+            status=status,
+            active=active,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
 
 
 @public_router.get("/tree", response_model=ReferralTreeResponse)
@@ -34,6 +54,11 @@ def public_get_referral_tree(
     user_id: int | None = Query(default=None, gt=0),
     max_level: int = Query(default=8, ge=1, le=8),
     max_nodes: int = Query(default=200, ge=1, le=500),
+    children_limit: int | None = Query(default=None, ge=1, le=100),
+    q: str = Query(default=""),
+    status: str = Query(default=""),
+    active: str = Query(default=""),
+    sort: str = Query(default="points_desc"),
     session: SessionUser = Depends(get_current_session),
 ) -> ReferralTreeResponse:
     with request.app.state.db_pool.connection() as conn:
@@ -43,6 +68,37 @@ def public_get_referral_tree(
             target_user_id=user_id,
             max_level=max_level,
             max_nodes=max_nodes,
+            children_limit=children_limit,
+            q=q,
+            status=status,
+            active=active,
+            sort=sort,
+        )
+
+
+@public_router.get("/tree/children", response_model=ReferralChildrenPageResponse)
+def public_get_referral_tree_children(
+    request: Request,
+    parent_id: int = Query(..., gt=0),
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    q: str = Query(default=""),
+    status: str = Query(default=""),
+    active: str = Query(default=""),
+    sort: str = Query(default="points_desc"),
+    session: SessionUser = Depends(get_current_session),
+) -> ReferralChildrenPageResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return get_referral_tree_children(
+            conn,
+            actor_user_id=session.user_id,
+            parent_id=parent_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+            status=status,
+            active=active,
+            sort=sort,
         )
 
 

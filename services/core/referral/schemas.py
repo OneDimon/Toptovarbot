@@ -76,6 +76,8 @@ class ReferralTreeNodeDTO(BaseModel):
     group_points: int = 0
     sop: int = 0
     active: bool = False
+    children_count: int = 0
+    has_more_children: bool = False
     children: list["ReferralTreeNodeDTO"] = []
 
 
@@ -87,3 +89,12 @@ class ReferralTreeResponse(BaseModel):
     total_nodes: int
     max_depth: int
     tree: list[ReferralTreeNodeDTO]
+
+
+class ReferralChildrenPageResponse(BaseModel):
+    parent_id: int
+    total: int = 0
+    offset: int = 0
+    limit: int = 10
+    has_more: bool = False
+    items: list[ReferralTreeNodeDTO] = Field(default_factory=list)

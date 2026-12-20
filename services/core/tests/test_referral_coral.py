@@ -941,3 +941,248 @@ def test_simulator_script_generates_reconciled_logs(tmp_path) -> None:
         "events.jsonl",
     ):
         assert (out_dir / fname).is_file(), f"Missing {fname}"
+
+
+# ---------------------------------------------------------------------------
+# TOV-034 (POS / NEG / NEU / BND / SEC): /me filters+sort, lazy tree & children paging
+# ---------------------------------------------------------------------------
+def test_tov034_referral_me_filters_and_sorting() -> None:
+    dsn = _test_dsn()
+    sponsor_uid = UID_BASE + 401
+    c1_uid = UID_BASE + 402  # Анна, STAR_2, points=100, nso=500, balance=30
+    c2_uid = UID_BASE + 403  # Борис, DIRECTOR, points=40, nso=3200, balance=200
+    c3_uid = UID_BASE + 404  # Виктор, STAR_1, points=0, nso=1500, balance=80
+    c4_uid = UID_BASE + 405  # Галина, ASSISTANT, points=0, nso=100, balance=10
+
+    with psycopg.connect(dsn, row_factory=dict_row) as conn:
+        _restore_coral_rank_config(conn)
+        _cleanup_range(conn, sponsor_uid, c4_uid)
+        _seed_db_user(conn, sponsor_uid, name="Спонсор 034", referrer_id=sponsor_uid, status="DIRECTOR")
+        _seed_db_user(conn, c1_uid, name="Анна Альфа", referrer_id=sponsor_uid, points=100, nso=500, status="STAR_2")
+        _seed_db_user(conn, c2_uid, name="Борис Бета", referrer_id=sponsor_uid, points=40, nso=3200, status="DIRECTOR")
+        _seed_db_user(conn, c3_uid, name="Виктор Гамма", referrer_id=sponsor_uid, points=0, nso=1500, status="STAR_1")
+        _seed_db_user(conn, c4_uid, name="Галина Дельта", referrer_id=sponsor_uid, points=0, nso=100, status="ASSISTANT")
+        conn.execute("UPDATE referral SET balance = 30 WHERE user_id = %s", (c1_uid,))
+        conn.execute("UPDATE referral SET balance = 200 WHERE user_id = %s", (c2_uid,))
+        conn.execute("UPDATE referral SET balance = 80 WHERE user_id = %s", (c3_uid,))
+        conn.execute("UPDATE referral SET balance = 10 WHERE user_id = %s", (c4_uid,))
+        conn.commit()
+
+    app = create_app(DatabasePool(dsn))
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, sponsor_uid)
+
+        # POS: default points_desc sort
+        resp_default = client.get("/api/v1/referral/me")
+        assert resp_default.status_code == 200, resp_default.text
+        data_default = resp_default.json()
+        assert data_default["total_direct"] == 4
+        assert [item["user_id"] for item in data_default["direct_referrals"]] == [
+            c1_uid, c2_uid, c3_uid, c4_uid
+        ]
+
+        # POS: filter by q (name partial + user_id substring)
+        resp_q_name = client.get("/api/v1/referral/me", params={"q": "борис"})
+        assert resp_q_name.status_code == 200
+        assert resp_q_name.json()["total_direct"] == 1
+        assert [i["user_id"] for i in resp_q_name.json()["direct_referrals"]] == [c2_uid]
+
+        resp_q_id = client.get("/api/v1/referral/me", params={"q": str(c3_uid)[-4:]})
+        assert resp_q_id.status_code == 200
+        assert [i["user_id"] for i in resp_q_id.json()["direct_referrals"]] == [c3_uid]
+
+        # POS: filter by status
+        resp_status = client.get("/api/v1/referral/me", params={"status": "DIRECTOR"})
+        assert resp_status.status_code == 200
+        assert resp_status.json()["total_direct"] == 1
+        assert [i["user_id"] for i in resp_status.json()["direct_referrals"]] == [c2_uid]
+
+        # POS: filter by active=active and active=inactive
+        resp_active = client.get("/api/v1/referral/me", params={"active": "active"})
+        assert resp_active.status_code == 200
+        assert resp_active.json()["total_direct"] == 2
+        assert [i["user_id"] for i in resp_active.json()["direct_referrals"]] == [c1_uid, c2_uid]
+
+        resp_inactive = client.get("/api/v1/referral/me", params={"active": "inactive"})
+        assert resp_inactive.status_code == 200
+        assert resp_inactive.json()["total_direct"] == 2
+        assert [i["user_id"] for i in resp_inactive.json()["direct_referrals"]] == [c3_uid, c4_uid]
+
+        # POS: all sort modes
+        assert [
+            i["user_id"]
+            for i in client.get("/api/v1/referral/me", params={"sort": "nso_desc"}).json()["direct_referrals"]
+        ] == [c2_uid, c3_uid, c1_uid, c4_uid]
+
+        assert [
+            i["user_id"]
+            for i in client.get("/api/v1/referral/me", params={"sort": "balance_desc"}).json()["direct_referrals"]
+        ] == [c2_uid, c3_uid, c1_uid, c4_uid]
+
+        assert [
+            i["user_id"]
+            for i in client.get("/api/v1/referral/me", params={"sort": "status_desc"}).json()["direct_referrals"]
+        ] == [c2_uid, c1_uid, c3_uid, c4_uid]
+
+        assert [
+            i["user_id"]
+            for i in client.get("/api/v1/referral/me", params={"sort": "name_asc"}).json()["direct_referrals"]
+        ] == [c1_uid, c2_uid, c3_uid, c4_uid]
+
+        # NEU / BND: non-matching q returns empty list, unknown sort falls back to points_desc
+        resp_empty = client.get("/api/v1/referral/me", params={"q": "NoSuchUser999"})
+        assert resp_empty.status_code == 200
+        assert resp_empty.json()["total_direct"] == 0
+        assert resp_empty.json()["direct_referrals"] == []
+
+        resp_bad_sort = client.get(
+            "/api/v1/referral/me",
+            params={"sort": "unknown_column; DROP TABLE referral;--"},
+        )
+        assert resp_bad_sort.status_code == 200
+        assert [i["user_id"] for i in resp_bad_sort.json()["direct_referrals"]] == [
+            c1_uid, c2_uid, c3_uid, c4_uid
+        ]
+
+
+def test_tov034_lazy_tree_pagination_and_security() -> None:
+    dsn = _test_dsn()
+    root_uid = UID_BASE + 410
+    d1_uid = UID_BASE + 411  # points=90, has 2 grandchildren
+    d2_uid = UID_BASE + 412  # points=70, has 0 grandchildren
+    d3_uid = UID_BASE + 413  # points=50, has 1 grandchild
+    d4_uid = UID_BASE + 414  # points=30, has 0 grandchildren
+    d5_uid = UID_BASE + 415  # points=10, has 0 grandchildren
+    gc1_uid = UID_BASE + 416
+    gc2_uid = UID_BASE + 417
+    gc3_uid = UID_BASE + 418
+    stranger_uid = UID_BASE + 419
+    admin_uid = UID_BASE + 420
+
+    with psycopg.connect(dsn, row_factory=dict_row) as conn:
+        _restore_coral_rank_config(conn)
+        _cleanup_range(conn, root_uid, admin_uid)
+        _seed_db_user(conn, root_uid, name="Корень 034", referrer_id=root_uid, points=100, status="DIRECTOR")
+        _seed_db_user(conn, d1_uid, name="Дитя 1", referrer_id=root_uid, points=90, status="STAR_2")
+        _seed_db_user(conn, d2_uid, name="Дитя 2", referrer_id=root_uid, points=70, status="STAR_1")
+        _seed_db_user(conn, d3_uid, name="Дитя 3", referrer_id=root_uid, points=50, status="STAR_1")
+        _seed_db_user(conn, d4_uid, name="Дитя 4", referrer_id=root_uid, points=30, status="ASSISTANT")
+        _seed_db_user(conn, d5_uid, name="Дитя 5", referrer_id=root_uid, points=10, status="ASSISTANT")
+        _seed_db_user(conn, gc1_uid, name="Внук 1", referrer_id=d1_uid, points=20, status="STAR_1")
+        _seed_db_user(conn, gc2_uid, name="Внук 2", referrer_id=d1_uid, points=10, status="ASSISTANT")
+        _seed_db_user(conn, gc3_uid, name="Внук 3", referrer_id=d3_uid, points=15, status="ASSISTANT")
+        _seed_db_user(conn, stranger_uid, name="Чужой 034", referrer_id=stranger_uid, points=0)
+        _seed_db_user(conn, admin_uid, name="Админ 034", referrer_id=admin_uid, points=0)
+        conn.execute("UPDATE users SET rights = 'admin' WHERE user_id = %s", (admin_uid,))
+        conn.commit()
+
+    app = create_app(DatabasePool(dsn))
+    with TestClient(app, base_url="https://testserver") as client:
+        _login(client, root_uid)
+
+        # POS: lazy loading /api/v1/referral/tree?children_limit=2
+        lazy_resp = client.get("/api/v1/referral/tree", params={"children_limit": 2})
+        assert lazy_resp.status_code == 200, lazy_resp.text
+        lazy = lazy_resp.json()
+        assert lazy["root_user_id"] == root_uid
+        assert lazy["total_nodes"] == 3
+        assert lazy["max_depth"] == 1
+        root_node = lazy["tree"][0]
+        assert root_node["children_count"] == 5
+        assert root_node["has_more_children"] is True
+        assert [c["user_id"] for c in root_node["children"]] == [d1_uid, d2_uid]
+        assert root_node["children"][0]["children"] == []
+        assert root_node["children"][0]["children_count"] == 2
+        assert root_node["children"][0]["has_more_children"] is True
+        assert root_node["children"][1]["children_count"] == 0
+        assert root_node["children"][1]["has_more_children"] is False
+
+        # POS: pagination via /api/v1/referral/tree/children
+        p0 = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid, "limit": 2, "offset": 0},
+        )
+        assert p0.status_code == 200, p0.text
+        b0 = p0.json()
+        assert b0["parent_id"] == root_uid
+        assert b0["total"] == 5
+        assert b0["offset"] == 0
+        assert b0["limit"] == 2
+        assert b0["has_more"] is True
+        assert [i["user_id"] for i in b0["items"]] == [d1_uid, d2_uid]
+
+        p2 = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid, "limit": 2, "offset": 2},
+        )
+        assert p2.status_code == 200, p2.text
+        b2 = p2.json()
+        assert b2["has_more"] is True
+        assert [i["user_id"] for i in b2["items"]] == [d3_uid, d4_uid]
+        assert b2["items"][0]["children_count"] == 1
+        assert b2["items"][0]["has_more_children"] is True
+
+        p4 = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid, "limit": 2, "offset": 4},
+        )
+        assert p4.status_code == 200, p4.text
+        b4 = p4.json()
+        assert b4["has_more"] is False
+        assert [i["user_id"] for i in b4["items"]] == [d5_uid]
+
+        # POS (SEC subtree owner): root_uid can expand d1_uid's children
+        sub_resp = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": d1_uid, "limit": 10, "offset": 0},
+        )
+        assert sub_resp.status_code == 200, sub_resp.text
+        assert [i["user_id"] for i in sub_resp.json()["items"]] == [gc1_uid, gc2_uid]
+
+        # NEU / BND: non-matching filter & unknown sort on /tree/children
+        empty_children = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid, "q": "NoMatch999"},
+        )
+        assert empty_children.status_code == 200
+        assert empty_children.json()["total"] == 0
+        assert empty_children.json()["has_more"] is False
+        assert empty_children.json()["items"] == []
+
+        bad_sort_children = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid, "sort": "invalid_sort_key", "limit": 2},
+        )
+        assert bad_sort_children.status_code == 200
+        assert [i["user_id"] for i in bad_sort_children.json()["items"]] == [d1_uid, d2_uid]
+
+        # SEC: stranger cannot access root_uid or d1_uid children (403)
+        _login(client, stranger_uid)
+        forbid_root = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid},
+        )
+        assert forbid_root.status_code == 403, forbid_root.text
+
+        forbid_d1 = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": d1_uid},
+        )
+        assert forbid_d1.status_code == 403, forbid_d1.text
+
+        # SEC: downline user (gc1_uid) cannot access upline (root_uid) children (403)
+        _login(client, gc1_uid)
+        forbid_up = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": root_uid},
+        )
+        assert forbid_up.status_code == 403, forbid_up.text
+
+        # SEC: admin can access any parent_id (200)
+        _login(client, admin_uid)
+        admin_resp = client.get(
+            "/api/v1/referral/tree/children",
+            params={"parent_id": d1_uid, "limit": 10, "offset": 0},
+        )
+        assert admin_resp.status_code == 200, admin_resp.text
+        assert [i["user_id"] for i in admin_resp.json()["items"]] == [gc1_uid, gc2_uid]

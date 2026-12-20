@@ -63,6 +63,11 @@
   background: #dbeafe;
 }
 
+.tt-badge--children {
+  color: #334155;
+  background: #e2e8f0;
+}
+
 .tt-node__toggle {
   min-height: 32px;
   padding: 4px 10px;
@@ -77,10 +82,33 @@
   color: #475569;
 }
 
+.tt-node__status {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tt-node__error {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #b91c1c;
+}
+
 .tt-node__children {
   display: grid;
   gap: 8px;
   margin: 4px 0 0;
   padding: 0 0 0 16px;
   border-left: 2px solid #cbd5e1;
+}
+
+.tt-node__more {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
+.tt-node__more-btn {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 13px;
 }

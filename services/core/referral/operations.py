@@ -8,6 +8,7 @@ from core.referral.repository import ReferralRepository
 from core.referral.schemas import (
     DirectReferralDTO,
     NextRankDTO,
+    ReferralChildrenPageResponse,
     ReferralSummaryDTO,
     ReferralTreeNodeDTO,
     ReferralTreeResponse,
@@ -56,12 +57,18 @@ def get_referral_summary(
     conn: Connection,
     user_id: int,
     *,
+    q: str = "",
+    status: str = "",
+    active: str = "",
+    sort: str = "points_desc",
+    limit: int = 100,
+    offset: int = 0,
     repo: ReferralRepository | None = None,
 ) -> ReferralSummaryDTO:
     repository = repo or ReferralRepository()
     row = repository.get_user_referral(conn, user_id)
     has_record = row is not None
-    status = (row.get("status") if row else None) or "ASSISTANT"
+    status_val = (row.get("status") if row else None) or "ASSISTANT"
     points = int((row.get("points") if row else 0) or 0)
     group_points = int((row.get("group_points") if row else 0) or 0)
     sop = int((row.get("sop") if row else 0) or 0)
@@ -73,8 +80,19 @@ def get_referral_summary(
     balance = int((row.get("balance") if row else 0) or 0)
     invite_link = _build_invite_link(row.get("link") if row else None, user_id)
 
-    total_direct_count, active_direct_count = repository.count_direct_referrals(conn, user_id)
-    direct_rows = repository.list_direct_referrals(conn, user_id, limit=100)
+    total_direct_count, active_direct_count = repository.count_direct_referrals(
+        conn, user_id, q=q, status=status, active=active
+    )
+    direct_rows = repository.list_direct_referrals(
+        conn,
+        user_id,
+        limit=limit,
+        offset=offset,
+        q=q,
+        status=status,
+        active=active,
+        sort=sort,
+    )
     direct_referrals: list[DirectReferralDTO] = []
     for item in direct_rows:
         item_points = int(item.get("points") or 0)
@@ -94,8 +112,8 @@ def get_referral_summary(
             )
         )
 
-    cur_cfg = repository.get_rank_config(conn, status)
-    spec = RANK_SPECS.get(status, RANK_SPECS["ASSISTANT"])
+    cur_cfg = repository.get_rank_config(conn, status_val)
+    spec = RANK_SPECS.get(status_val, RANK_SPECS["ASSISTANT"])
     min_lo_month = int(cur_cfg["min_lo_month"]) if cur_cfg is not None else spec.min_lo_month
     month_subscription_cost = (
         int(cur_cfg["subscription_cost"]) if cur_cfg is not None else spec.subscription_cost
@@ -108,10 +126,10 @@ def get_referral_summary(
         else spec.min_director_branches
     )
     is_active_month = (
-        _is_active(points, group_points) if status == "ASSISTANT" else points >= min_lo_month
+        _is_active(points, group_points) if status_val == "ASSISTANT" else points >= min_lo_month
     )
 
-    next_rank_row = repository.get_next_rank(conn, status)
+    next_rank_row = repository.get_next_rank(conn, status_val)
     next_br_req = int(next_rank_row.get("min_director_branches") or 0) if next_rank_row else 0
     dir_branches_count = 0
     if has_record and (min_dir_branches_cur > 0 or next_br_req > 0):
@@ -148,7 +166,7 @@ def get_referral_summary(
         user_id=user_id,
         has_referral_record=has_record,
         invite_link=invite_link,
-        status=status,
+        status=status_val,
         last_status=row.get("last_status") if row else None,
         potential_status=row.get("potential_status") if row else None,
         balance=balance,
@@ -172,6 +190,34 @@ def get_referral_summary(
     )
 
 
+def _row_to_tree_node(row: dict, *, level: int, fallback_referrer_id: int | None = None) -> ReferralTreeNodeDTO:
+    uid = int(row["user_id"])
+    pts = int(row.get("points") or 0)
+    gpts = int(row.get("group_points") or 0)
+    child_cnt = int(row.get("children_count") or 0)
+    return ReferralTreeNodeDTO(
+        id=uid,
+        user_id=uid,
+        referrer_id=(
+            int(row["referrer_id"])
+            if row.get("referrer_id") is not None
+            else fallback_referrer_id
+        ),
+        name=str(row["name"]),
+        level=level,
+        status=str(row["status"]),
+        last_status=row.get("last_status"),
+        potential_status=row.get("potential_status"),
+        points=pts,
+        group_points=gpts,
+        sop=int(row.get("sop") or 0),
+        active=_is_active(pts, gpts),
+        children_count=child_cnt,
+        has_more_children=child_cnt > 0,
+        children=[],
+    )
+
+
 def get_referral_tree(
     conn: Connection,
     *,
@@ -179,6 +225,11 @@ def get_referral_tree(
     target_user_id: int | None = None,
     max_level: int = 8,
     max_nodes: int = 200,
+    children_limit: int | None = None,
+    q: str = "",
+    status: str = "",
+    active: str = "",
+    sort: str = "points_desc",
     repo: ReferralRepository | None = None,
 ) -> ReferralTreeResponse:
     repository = repo or ReferralRepository()
@@ -225,6 +276,30 @@ def get_referral_tree(
             children=[],
         )
 
+    if children_limit is not None:
+        total_matching, child_rows = repository.list_children_page(
+            conn,
+            root_id,
+            q=q,
+            status=status,
+            active=active,
+            sort=sort,
+            limit=children_limit,
+            offset=0,
+        )
+        for row in child_rows:
+            root_node.children.append(
+                _row_to_tree_node(row, level=1, fallback_referrer_id=root_id)
+            )
+        root_node.children_count = total_matching
+        root_node.has_more_children = total_matching > len(root_node.children)
+        return ReferralTreeResponse(
+            root_user_id=root_id,
+            total_nodes=1 + len(root_node.children),
+            max_depth=1 if root_node.children else 0,
+            tree=[root_node],
+        )
+
     rows = repository.get_subtree_rows(conn, root_id, max_level=max_level, max_nodes=max_nodes)
     nodes_by_id: dict[int, ReferralTreeNodeDTO] = {root_id: root_node}
     visited: set[int] = {root_id}
@@ -235,34 +310,67 @@ def get_referral_tree(
         if uid in visited:
             continue
         visited.add(uid)
-        pts = int(row.get("points") or 0)
-        gpts = int(row.get("group_points") or 0)
         lvl = int(row.get("level") or 1)
         if lvl > max_depth:
             max_depth = lvl
-        node = ReferralTreeNodeDTO(
-            id=uid,
-            user_id=uid,
-            referrer_id=int(row["referrer_id"]) if row.get("referrer_id") is not None else None,
-            name=str(row["name"]),
-            level=lvl,
-            status=str(row["status"]),
-            last_status=row.get("last_status"),
-            potential_status=row.get("potential_status"),
-            points=pts,
-            group_points=gpts,
-            sop=int(row.get("sop") or 0),
-            active=_is_active(pts, gpts),
-            children=[],
-        )
+        node = _row_to_tree_node(row, level=lvl)
         nodes_by_id[uid] = node
         parent = nodes_by_id.get(node.referrer_id) if node.referrer_id is not None else None
         if parent is not None:
             parent.children.append(node)
+
+    children_counts = repository.count_children_for_users(conn, list(nodes_by_id.keys()))
+    for uid, node in nodes_by_id.items():
+        actual_count = children_counts.get(uid, len(node.children))
+        node.children_count = actual_count
+        node.has_more_children = actual_count > len(node.children)
 
     return ReferralTreeResponse(
         root_user_id=root_id,
         total_nodes=len(nodes_by_id),
         max_depth=max_depth,
         tree=[root_node],
+    )
+
+
+def get_referral_tree_children(
+    conn: Connection,
+    *,
+    actor_user_id: int,
+    parent_id: int,
+    limit: int = 10,
+    offset: int = 0,
+    q: str = "",
+    status: str = "",
+    active: str = "",
+    sort: str = "points_desc",
+    repo: ReferralRepository | None = None,
+) -> ReferralChildrenPageResponse:
+    repository = repo or ReferralRepository()
+    if parent_id != actor_user_id:
+        actor_rights = repository.get_user_rights(conn, actor_user_id)
+        if actor_rights != "admin" and not repository.is_in_subtree(conn, actor_user_id, parent_id):
+            raise CoreError("forbidden", "Доступ к чужому реферальному дереву запрещён", 403)
+
+    total, rows = repository.list_children_page(
+        conn,
+        parent_id,
+        q=q,
+        status=status,
+        active=active,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+    items = [
+        _row_to_tree_node(row, level=1, fallback_referrer_id=parent_id)
+        for row in rows
+    ]
+    return ReferralChildrenPageResponse(
+        parent_id=parent_id,
+        total=total,
+        offset=offset,
+        limit=limit,
+        has_more=(offset + len(items)) < total,
+        items=items,
     )
