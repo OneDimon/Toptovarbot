@@ -1,30 +1,107 @@
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
 
 export function useSellerRequests() {
   const requests = ref([])
   const drafts = reactive({})
+  const currentIndex = ref(0)
   const loading = ref(false)
+  const submitting = ref(false)
   const error = ref('')
+  const successMessage = ref('')
+  const nowMs = ref(Date.now())
 
-  async function loadRequests() {
+  const photoFieldRef = ref(null)
+  const photoFile = ref(null)
+  const photoPreviewUrl = ref('')
+  const photoError = ref('')
+  let uploadedPhotoUrl = ''
+  let timerId = null
+
+  const currentRequest = computed(() => requests.value[currentIndex.value] || null)
+  const currentDraft = computed(() => (
+    currentRequest.value ? drafts[currentRequest.value.assignment_id] : null
+  ))
+
+  const remainingSeconds = computed(() => {
+    const item = currentRequest.value
+    if (!item) return 0
+    if (item.expires_at) {
+      const expiresMs = new Date(item.expires_at).getTime()
+      if (Number.isFinite(expiresMs)) {
+        return Math.max(0, Math.floor((expiresMs - nowMs.value) / 1000))
+      }
+    }
+    return Math.max(0, Number(item.remaining_seconds ?? 0))
+  })
+
+  const formattedTimer = computed(() => {
+    const total = remainingSeconds.value
+    const mins = String(Math.floor(total / 60)).padStart(2, '0')
+    const secs = String(total % 60).padStart(2, '0')
+    return `${mins}:${secs}`
+  })
+
+  const isCurrentExpired = computed(() => (
+    currentRequest.value?.is_expired === true || remainingSeconds.value <= 0
+  ))
+  const isTimerUrgent = computed(() => remainingSeconds.value < 300)
+
+  function releasePreview() {
+    if (photoPreviewUrl.value) URL.revokeObjectURL(photoPreviewUrl.value)
+    photoPreviewUrl.value = ''
+  }
+
+  function clearPhoto() {
+    releasePreview()
+    photoFile.value = null
+    uploadedPhotoUrl = ''
+    photoError.value = ''
+    photoFieldRef.value?.reset?.()
+  }
+
+  function pickPhotoFile(file) {
+    releasePreview()
+    uploadedPhotoUrl = ''
+    photoFile.value = file
+    photoPreviewUrl.value = URL.createObjectURL(file)
+    photoError.value = ''
+  }
+
+  function ensureDraft(item) {
+    if (!drafts[item.assignment_id]) {
+      drafts[item.assignment_id] = {
+        response_type: 'in_stock',
+        price: null,
+        quantity: 1,
+        photo_url: '',
+        wait_days: 1,
+        analog_name: '',
+        analog_price: null,
+        comment: ''
+      }
+    }
+  }
+
+  async function loadRequests(options) {
+    const keepSuccess = options?.keepSuccess === true
     loading.value = true
     error.value = ''
+    if (!keepSuccess) {
+      successMessage.value = ''
+      clearPhoto()
+    }
     try {
-      const { data } = await apiClient.get('/api/v1/surveys/seller/requests')
-      requests.value = data
-      for (const item of data) {
-        if (!drafts[item.assignment_id]) {
-          drafts[item.assignment_id] = {
-            response_type: 'in_stock',
-            price: null,
-            quantity: 1,
-            photo_url: '',
-            wait_days: 1,
-            analog_name: '',
-            analog_price: null
-          }
-        }
+      const { data } = await apiClient.get('/api/v1/surveys/seller/requests?status=pending')
+      const list = Array.isArray(data) ? data : []
+      requests.value = list
+      for (const item of list) {
+        ensureDraft(item)
+      }
+      if (list.length === 0) {
+        currentIndex.value = 0
+      } else if (currentIndex.value >= list.length) {
+        currentIndex.value = list.length - 1
       }
     } catch (e) {
       error.value = normalizeApiError(e).message
@@ -33,34 +110,122 @@ export function useSellerRequests() {
     }
   }
 
-  async function submitResponse(assignmentId) {
-    const d = drafts[assignmentId]
-    const payload = { response_type: d.response_type }
-    if (d.response_type === 'in_stock') {
-      payload.price = d.price
-      payload.quantity = d.quantity
-      payload.photo_url = d.photo_url || null
-    } else if (d.response_type === 'waiting') {
-      payload.wait_days = d.wait_days
-    } else if (d.response_type === 'similar') {
-      payload.analogs = [{ name: d.analog_name, price: d.analog_price }]
-    }
+  function prevRequest() {
+    if (requests.value.length <= 1) return
+    clearPhoto()
     error.value = ''
+    successMessage.value = ''
+    currentIndex.value = (currentIndex.value - 1 + requests.value.length) % requests.value.length
+  }
+
+  function nextRequest() {
+    if (requests.value.length <= 1) return
+    clearPhoto()
+    error.value = ''
+    successMessage.value = ''
+    currentIndex.value = (currentIndex.value + 1) % requests.value.length
+  }
+
+  async function submitResponse() {
+    if (submitting.value || !currentRequest.value || isCurrentExpired.value) return
+    const assignmentId = currentRequest.value.assignment_id
+    const d = drafts[assignmentId]
+    if (!d) return
+
+    submitting.value = true
+    error.value = ''
+    successMessage.value = ''
     try {
+      let finalPhotoUrl = uploadedPhotoUrl || d.photo_url || ''
+      if (
+        (d.response_type === 'in_stock' || d.response_type === 'similar') &&
+        photoFile.value &&
+        !uploadedPhotoUrl
+      ) {
+        const formData = new FormData()
+        formData.append('file', photoFile.value)
+        const { data } = await apiClient.post('/api/v1/surveys/photos', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        })
+        uploadedPhotoUrl = data.photo_url
+        finalPhotoUrl = uploadedPhotoUrl
+      }
+
+      const payload = {
+        response_type: d.response_type,
+        comment: d.comment?.trim() || null
+      }
+      if (d.response_type === 'in_stock') {
+        payload.price = d.price
+        payload.quantity = d.quantity
+        payload.photo_url = finalPhotoUrl || null
+      } else if (d.response_type === 'waiting') {
+        payload.wait_days = d.wait_days
+      } else if (d.response_type === 'similar') {
+        payload.photo_url = finalPhotoUrl || null
+        payload.analogs = [
+          {
+            name: d.analog_name,
+            price: d.analog_price,
+            photo_url: finalPhotoUrl || null
+          }
+        ]
+      }
+
       await apiClient.post(`/api/v1/surveys/assignments/${assignmentId}/respond`, payload)
-      await loadRequests()
+      clearPhoto()
+      photoFieldRef.value?.reset?.()
+      successMessage.value = 'Ответ отправлен покупателю!'
+      await loadRequests({ keepSuccess: true })
     } catch (e) {
-      error.value = normalizeApiError(e).message
+      const normalized = normalizeApiError(e)
+      if (normalized.status === 410 || normalized.code === 'survey_expired') {
+        error.value = normalized.message || 'Время ответа на этот запрос истекло (более 30 минут).'
+      } else if (normalized.status === 413) {
+        error.value = 'Файл превышает допустимый размер.'
+      } else {
+        error.value = normalized.message
+      }
+    } finally {
+      submitting.value = false
     }
   }
 
-  onMounted(loadRequests)
+  onMounted(() => {
+    loadRequests()
+    timerId = setInterval(() => {
+      nowMs.value = Date.now()
+    }, 1000)
+  })
+
+  onBeforeUnmount(() => {
+    if (timerId) {
+      clearInterval(timerId)
+      timerId = null
+    }
+    releasePreview()
+  })
 
   return {
     requests,
-    drafts,
+    currentIndex,
+    currentRequest,
+    currentDraft,
     loading,
+    submitting,
     error,
+    successMessage,
+    formattedTimer,
+    isCurrentExpired,
+    isTimerUrgent,
+    photoFieldRef,
+    photoPreviewUrl,
+    photoError,
+    loadRequests,
+    prevRequest,
+    nextRequest,
+    pickPhotoFile,
+    clearPhoto,
     submitResponse
   }
 }

@@ -13,6 +13,7 @@ from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
 from core.survey.operations import (
     cancel_survey,
     create_survey,
+    get_seller_pending_count,
     get_seller_requests,
     get_survey_results,
     process_survey_outbox,
@@ -23,6 +24,7 @@ from core.survey.schemas import (
     CreateSurveyRequest,
     OutboxProcessResponse,
     SellerAssignmentItem,
+    SellerRequestsCountResponse,
     SellerRespondRequest,
     SellerResponseOut,
     SurveyResponse,
@@ -64,7 +66,10 @@ async def upload_survey_photo(
 ) -> SurveyPhotoUpload:
     raw = await file.read(MAX_PHOTO_BYTES + 1)
     with request.app.state.db_pool.connection() as conn:
-        require_ready_role(conn, session.user_id, "buyer")
+        try:
+            require_ready_role(conn, session.user_id, "buyer")
+        except CoreError:
+            require_ready_role(conn, session.user_id, "seller")
         media = store_media_bytes(
             conn, owner_user_id=session.user_id, raw_bytes=raw,
             declared_content_type=file.content_type, namespace="survey",
@@ -82,13 +87,21 @@ def read_survey_photo(
             """
             SELECT storage_key, content_type FROM core_media
             WHERE id = %s AND starts_with(storage_key, 'survey/')
-              AND (owner_user_id = %s OR EXISTS (
-                SELECT 1 FROM core_surveys s
-                JOIN core_survey_assignments a ON a.survey_id = s.id
-                WHERE s.photo_url = %s AND a.seller_id = %s
-              ))
+              AND (
+                owner_user_id = %s
+                OR EXISTS (
+                  SELECT 1 FROM core_surveys s
+                  JOIN core_survey_assignments a ON a.survey_id = s.id
+                  WHERE s.photo_url = %s AND a.seller_id = %s
+                )
+                OR EXISTS (
+                  SELECT 1 FROM core_survey_responses r
+                  JOIN core_surveys s ON s.id = r.survey_id
+                  WHERE r.photo_url = %s AND s.buyer_id = %s
+                )
+              )
             """,
-            (media_id, session.user_id, photo_url, session.user_id),
+            (media_id, session.user_id, photo_url, session.user_id, photo_url, session.user_id),
         ).fetchone()
     if not media:
         raise CoreError("photo_not_found", "Фото не найдено", 404)
@@ -145,16 +158,33 @@ def public_cancel_survey(
         return cancel_survey(conn, survey_id=survey_id, buyer_id=session.user_id)
 
 
+@public_router.get("/seller/requests/count", response_model=SellerRequestsCountResponse)
+def public_seller_requests_count(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> SellerRequestsCountResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        return get_seller_pending_count(conn, seller_id=session.user_id)
+
+
 @public_router.get("/seller/requests", response_model=list[SellerAssignmentItem])
 def public_seller_requests(
     request: Request,
     status: str | None = None,
+    include_expired: bool = False,
     session: SessionUser = Depends(get_current_session),
 ) -> list[SellerAssignmentItem]:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "seller")
-        return get_seller_requests(conn, seller_id=session.user_id, status=status)
+        return get_seller_requests(
+            conn,
+            seller_id=session.user_id,
+            status=status,
+            include_expired=include_expired,
+        )
 
 
 @public_router.post(

@@ -222,7 +222,8 @@ def list_seller_assignments(
             cur.execute(
                 """
                 SELECT a.id AS assignment_id, a.survey_id, a.seller_id, a.status,
-                       a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url
+                       a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url,
+                       s.created_at AS survey_created_at, s.final_notified_at
                 FROM core_survey_assignments a
                 JOIN core_surveys s ON s.id = a.survey_id
                 WHERE a.seller_id = %s AND a.status = %s AND s.status = 'active'
@@ -234,7 +235,8 @@ def list_seller_assignments(
             cur.execute(
                 """
                 SELECT a.id AS assignment_id, a.survey_id, a.seller_id, a.status,
-                       a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url
+                       a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url,
+                       s.created_at AS survey_created_at, s.final_notified_at
                 FROM core_survey_assignments a
                 JOIN core_surveys s ON s.id = a.survey_id
                 WHERE a.seller_id = %s AND s.status = 'active'
@@ -243,6 +245,30 @@ def list_seller_assignments(
                 (seller_id,),
             )
         return [dict(r) for r in cur.fetchall()]
+
+
+def count_active_pending_assignments(
+    conn: psycopg.Connection[Any],
+    *,
+    seller_id: int,
+    min_created_at: datetime,
+) -> int:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM core_survey_assignments a
+            JOIN core_surveys s ON s.id = a.survey_id
+            WHERE a.seller_id = %s
+              AND a.status = 'pending'
+              AND s.status = 'active'
+              AND s.final_notified_at IS NULL
+              AND s.created_at > %s
+            """,
+            (seller_id, min_created_at),
+        )
+        row = cur.fetchone()
+        return int(row["cnt"]) if row else 0
 
 
 def upsert_seller_response(
@@ -350,6 +376,7 @@ def fetch_due_survey_outbox(
             SELECT * FROM core_outbox
             WHERE status = 'pending'
               AND aggregate_type = 'survey'
+              AND event_type IN ('survey.intermediate_results', 'survey.final_results')
               AND available_at <= %s
             ORDER BY available_at ASC, id ASC
             FOR UPDATE SKIP LOCKED

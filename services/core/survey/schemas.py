@@ -60,6 +60,13 @@ class SellerAssignmentItem(BaseModel):
     product_name: str
     photo_url: str | None = None
     created_at: datetime
+    expires_at: datetime | None = None
+    remaining_seconds: int | None = None
+    is_expired: bool = False
+
+
+class SellerRequestsCountResponse(BaseModel):
+    pending_count: int = 0
 
 
 class SellerRespondRequest(BaseModel):

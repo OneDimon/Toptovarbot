@@ -353,3 +353,210 @@ def test_outbox_15m_intermediate_and_30m_final_with_fake_now(
     assert res["survey"]["status"] == "completed"
     assert res["survey"]["intermediate_notified_at"] is not None
     assert res["survey"]["final_notified_at"] is not None
+
+
+def test_tov035_survey_ttl_notifications_seller_photo_and_bot_push(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+    from psycopg.rows import dict_row
+    from services.worker.outbox import OutboxWorker
+
+    buyer_id = 990000000301
+    seller_id = 990000000302
+
+    def _login_ready_seller() -> str:
+        with psycopg.connect(_test_dsn()) as conn:
+            conn.execute(
+                """
+                INSERT INTO users (user_id, city, tfone, offerta, organization, active_role, rights)
+                VALUES (%s, 'Москва', '+12025550123', TRUE, 'Тест Опт', 'seller', 'user')
+                ON CONFLICT (user_id) DO UPDATE SET
+                    city = EXCLUDED.city,
+                    tfone = EXCLUDED.tfone,
+                    offerta = EXCLUDED.offerta,
+                    organization = EXCLUDED.organization
+                """,
+                (seller_id,),
+            )
+            if conn.execute("SELECT 1 FROM location WHERE user_id = %s LIMIT 1", (seller_id,)).fetchone() is None:
+                conn.execute(
+                    """
+                    INSERT INTO location (user_id, name_of_place, address, photo)
+                    VALUES (%s, 'ТЦ Тест', 'ул. Тестовая, 1', 'https://example.com/loc.jpg')
+                    """,
+                    (seller_id,),
+                )
+            if conn.execute("SELECT 1 FROM contacts WHERE user_id = %s LIMIT 1", (seller_id,)).fetchone() is None:
+                conn.execute(
+                    """
+                    INSERT INTO contacts (user_id, contacts_type, contacts)
+                    VALUES (%s, 'telegram', '@test_seller_tov035')
+                    """,
+                    (seller_id,),
+                )
+        resp = client.post(
+            "/api/v1/auth/telegram-webapp",
+            json={"init_data": build_init_data(user_id=seller_id, bot_token=BOT_TOKEN)},
+        )
+        assert resp.status_code == 200
+        return resp.cookies["tt_csrf"]
+
+    with psycopg.connect(_test_dsn()) as conn:
+        conn.execute("DELETE FROM user_notifications WHERE user_id = %s", (seller_id,))
+
+    buyer_csrf = _login_buyer(client, buyer_id=buyer_id)
+    buyer_headers = {"X-TT-CSRF": buyer_csrf}
+    buyer_photo_url = _upload_survey_photo(client, buyer_headers)
+
+    # POS: создание активного опроса создаёт уведомление и событие survey.seller_assigned
+    created = client.post(
+        "/api/v1/surveys",
+        headers=buyer_headers,
+        json={
+            "product_name": "Товар TOV-035 #1",
+            "category_name": "Электроника",
+            "photo_url": buyer_photo_url,
+            "status": "active",
+            "seller_ids": [seller_id],
+        },
+    )
+    assert created.status_code == 200
+    survey1 = created.json()
+
+    with psycopg.connect(_test_dsn(), row_factory=dict_row) as conn:
+        notif_rows = conn.execute(
+            """
+            SELECT category, action_url, payload
+            FROM user_notifications
+            WHERE user_id = %s
+            ORDER BY id DESC
+            """,
+            (seller_id,),
+        ).fetchall()
+        assert len(notif_rows) == 1
+        assert notif_rows[0]["category"] == "survey"
+        assert notif_rows[0]["action_url"] == "/seller/requests"
+        assert notif_rows[0]["payload"]["survey_id"] == survey1["id"]
+
+        outbox_rows = conn.execute(
+            """
+            SELECT event_type, payload
+            FROM core_outbox
+            WHERE aggregate_type = 'survey'
+              AND aggregate_id = %s
+              AND event_type = 'survey.seller_assigned'
+            """,
+            (str(survey1["id"]),),
+        ).fetchall()
+        assert len(outbox_rows) == 1
+        assert outbox_rows[0]["payload"]["seller_id"] == seller_id
+
+    seller_csrf = _login_ready_seller()
+    seller_headers = {"X-TT-CSRF": seller_csrf}
+
+    count_resp = client.get("/api/v1/surveys/seller/requests/count")
+    assert count_resp.status_code == 200
+    assert count_resp.json() == {"pending_count": 1}
+
+    reqs_resp = client.get("/api/v1/surveys/seller/requests", params={"status": "pending"})
+    assert reqs_resp.status_code == 200
+    reqs = reqs_resp.json()
+    assert len(reqs) == 1
+    assert reqs[0]["is_expired"] is False
+    assert reqs[0]["remaining_seconds"] > 0
+    assignment1_id = reqs[0]["assignment_id"]
+
+    # POS: продавец загружает фото и отвечает в пределах 30 минут
+    seller_photo_url = _upload_survey_photo(client, seller_headers)
+    respond_ok = client.post(
+        f"/api/v1/surveys/assignments/{assignment1_id}/respond",
+        headers=seller_headers,
+        json={
+            "response_type": "in_stock",
+            "price": 1500,
+            "quantity": 4,
+            "photo_url": seller_photo_url,
+        },
+    )
+    assert respond_ok.status_code == 200
+
+    count_after = client.get("/api/v1/surveys/seller/requests/count")
+    assert count_after.status_code == 200
+    assert count_after.json() == {"pending_count": 0}
+
+    buyer_csrf = _login_buyer(client, buyer_id=buyer_id)
+    buyer_headers = {"X-TT-CSRF": buyer_csrf}
+    buyer_read_seller_photo = client.get(seller_photo_url)
+    assert buyer_read_seller_photo.status_code == 200
+
+    # NEG / BND: через 31 минуту новый опрос считается просроченным -> 410 survey_expired
+    created2 = client.post(
+        "/api/v1/surveys",
+        headers=buyer_headers,
+        json={
+            "product_name": "Товар TOV-035 #2",
+            "photo_url": buyer_photo_url,
+            "status": "active",
+            "seller_ids": [seller_id],
+        },
+    )
+    assert created2.status_code == 200
+
+    seller_csrf = _login_ready_seller()
+    seller_headers = {"X-TT-CSRF": seller_csrf}
+    pending_before_exp = client.get("/api/v1/surveys/seller/requests", params={"status": "pending"}).json()
+    assert len(pending_before_exp) == 1
+    assignment2_id = pending_before_exp[0]["assignment_id"]
+
+    monkeypatch.setenv("CORE_FAKE_NOW", "2026-12-03T10:31:00+00:00")
+    assert client.get("/api/v1/surveys/seller/requests/count").json() == {"pending_count": 0}
+    assert client.get("/api/v1/surveys/seller/requests", params={"status": "pending"}).json() == []
+
+    respond_expired = client.post(
+        f"/api/v1/surveys/assignments/{assignment2_id}/respond",
+        headers=seller_headers,
+        json={"response_type": "out_of_stock"},
+    )
+    assert respond_expired.status_code == 410
+    assert respond_expired.json()["error"]["code"] == "survey_expired"
+
+    # POS (worker): доставка survey.seller_assigned в Telegram
+    sent_calls: list[dict] = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self) -> dict:
+            return {"ok": True}
+
+    def fake_post(self_client, url, *, json=None, **kwargs):
+        sent_calls.append({"url": url, "json": json})
+        return FakeResponse()
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    monkeypatch.setenv("MINIAPP_URL", "https://toptovar.example")
+
+    worker = OutboxWorker(bot_token="123456:test-bot-token")
+    status, error = worker.deliver_event(
+        {
+            "event_type": "survey.seller_assigned",
+            "payload": {
+                "survey_id": survey1["id"],
+                "seller_id": seller_id,
+                "product_name": "Товар TOV-035 #1",
+                "category_name": "Электроника",
+            },
+        }
+    )
+    assert (status, error) == ("published", None)
+    assert len(sent_calls) == 1
+    assert sent_calls[0]["url"].endswith("/sendMessage")
+    assert sent_calls[0]["json"]["chat_id"] == seller_id
+    assert "30 минут" in sent_calls[0]["json"]["text"]
+    assert "Товар TOV-035 #1" in sent_calls[0]["json"]["text"]
+    assert "Электроника" in sent_calls[0]["json"]["text"]
+    assert sent_calls[0]["json"]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == (
+        "https://toptovar.example/seller/requests"
+    )

@@ -6,11 +6,13 @@ from typing import Any
 import psycopg
 
 from core.errors import CoreError
+from core.notifications import repository as notifications_repository
 from core.survey import repository
 from core.survey.schemas import (
     CreateSurveyRequest,
     OutboxProcessResponse,
     SellerAssignmentItem,
+    SellerRequestsCountResponse,
     SellerRespondRequest,
     SellerResponseOut,
     SurveyResponse,
@@ -18,6 +20,7 @@ from core.survey.schemas import (
 )
 
 
+SURVEY_RESPONSE_WINDOW_MINUTES = 30
 _PHOTO_PLACEHOLDERS = {"none", "null", "нет", "не указано"}
 
 
@@ -111,6 +114,32 @@ def create_survey(
                 seller_ids=seller_ids,
                 now=now,
             )
+            if seller_ids:
+                for seller_id in seller_ids:
+                    notifications_repository.insert_notification(
+                        conn,
+                        user_id=seller_id,
+                        category="survey",
+                        severity="info",
+                        title="Новый онлайн-запрос покупателя",
+                        body=f"{payload.product_name} — ответьте в течение {SURVEY_RESPONSE_WINDOW_MINUTES} минут",
+                        action_url="/seller/requests",
+                        action_label="Ответить",
+                        payload={"survey_id": survey_row["id"]},
+                    )
+                    repository.enqueue_outbox_event(
+                        conn,
+                        event_type="survey.seller_assigned",
+                        aggregate_id=str(survey_row["id"]),
+                        payload={
+                            "survey_id": survey_row["id"],
+                            "seller_id": seller_id,
+                            "product_name": payload.product_name,
+                            "category_name": payload.category_name,
+                        },
+                        available_at=now,
+                        now=now,
+                    )
             repository.enqueue_outbox_event(
                 conn,
                 event_type="survey.intermediate_results",
@@ -155,9 +184,45 @@ def get_seller_requests(
     *,
     seller_id: int,
     status: str | None = None,
+    include_expired: bool = False,
 ) -> list[SellerAssignmentItem]:
+    now = get_now()
     rows = repository.list_seller_assignments(conn, seller_id=seller_id, status=status)
-    return [SellerAssignmentItem(**r) for r in rows]
+    items: list[SellerAssignmentItem] = []
+    for r in rows:
+        survey_created_at = r.pop("survey_created_at", r["created_at"])
+        if survey_created_at.tzinfo is None:
+            survey_created_at = survey_created_at.replace(tzinfo=timezone.utc)
+        final_notified_at = r.pop("final_notified_at", None)
+        expires_at = survey_created_at + timedelta(minutes=SURVEY_RESPONSE_WINDOW_MINUTES)
+        remaining_seconds = max(0, int((expires_at - now).total_seconds()))
+        is_expired = (remaining_seconds <= 0) or (final_notified_at is not None)
+        if status == "pending" and not include_expired and is_expired:
+            continue
+        items.append(
+            SellerAssignmentItem(
+                **r,
+                expires_at=expires_at,
+                remaining_seconds=remaining_seconds,
+                is_expired=is_expired,
+            )
+        )
+    return items
+
+
+def get_seller_pending_count(
+    conn: psycopg.Connection[Any],
+    *,
+    seller_id: int,
+) -> SellerRequestsCountResponse:
+    min_created_at = get_now() - timedelta(minutes=SURVEY_RESPONSE_WINDOW_MINUTES)
+    return SellerRequestsCountResponse(
+        pending_count=repository.count_active_pending_assignments(
+            conn,
+            seller_id=seller_id,
+            min_created_at=min_created_at,
+        )
+    )
 
 
 def respond_to_assignment(
@@ -174,6 +239,19 @@ def respond_to_assignment(
             raise CoreError("not_found", "Assignment not found", status_code=404)
         if assignment["seller_id"] != seller_id:
             raise CoreError("forbidden", "Forbidden", status_code=403)
+        survey = repository.get_survey_by_id(conn, assignment["survey_id"])
+        if survey is None or survey["status"] != "active":
+            raise CoreError("survey_closed", "Опрос уже закрыт", status_code=409)
+        survey_created_at = survey["created_at"]
+        if survey_created_at.tzinfo is None:
+            survey_created_at = survey_created_at.replace(tzinfo=timezone.utc)
+        expires_at = survey_created_at + timedelta(minutes=SURVEY_RESPONSE_WINDOW_MINUTES)
+        if now >= expires_at or survey.get("final_notified_at") is not None:
+            raise CoreError(
+                "survey_expired",
+                "Время ответа на запрос истекло (более 30 минут)",
+                status_code=410,
+            )
         analogs_data = (
             [a.model_dump() for a in payload.analogs]
             if payload.analogs is not None

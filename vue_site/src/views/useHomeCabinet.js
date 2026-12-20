@@ -59,6 +59,7 @@ const summaryByRole = {
 export function useHomeCabinet() {
   const settings = ref(null)
   const subscription = ref(null)
+  const pendingSurveyCount = ref(0)
   const loading = ref(true)
   const error = ref('')
   const userName = computed(() => sessionState.user?.name || '')
@@ -80,7 +81,11 @@ export function useHomeCabinet() {
       ready: saved.ready === true,
       missing: saved.missing || [],
       summary: summaryByRole[role.id](saved).filter(Boolean),
-      actions: actions[role.id]
+      actions: actions[role.id].map(action => (
+        role.id === 'seller' && action.to === '/seller/requests'
+          ? { ...action, badgeCount: pendingSurveyCount.value }
+          : action
+      ))
     }
   }))
 
@@ -94,6 +99,14 @@ export function useHomeCabinet() {
       ])
       settings.value = rolesData
       subscription.value = subResp?.data || null
+      if (rolesData?.seller?.ready === true) {
+        const countResp = await apiClient
+          .get('/api/v1/surveys/seller/requests/count')
+          .catch(() => ({ data: { pending_count: 0 } }))
+        pendingSurveyCount.value = Number(countResp?.data?.pending_count || 0)
+      } else {
+        pendingSurveyCount.value = 0
+      }
     } catch (requestError) {
       error.value = requestError.normalized?.message || 'Не удалось загрузить настройки ролей.'
     } finally {
@@ -110,6 +123,7 @@ export function useHomeCabinet() {
     userName,
     subscriptionActive,
     subscriptionBadge,
+    pendingSurveyCount,
     roles,
     loadRoles
   }

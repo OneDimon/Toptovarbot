@@ -59,7 +59,14 @@
               </span>
               <span class="tt-button__sub">{{ action.liveHint }}</span>
             </template>
-            <template v-else>{{ action.label }}</template>
+            <template v-else>
+              {{ action.label }}
+              <span
+                v-if="action.badgeCount > 0"
+                class="tt-count-badge"
+                :aria-label="`Неотвеченных запросов: ${action.badgeCount}`"
+              >{{ action.badgeCount > 99 ? '99+' : action.badgeCount }}</span>
+            </template>
           </router-link>
         </template>
         <router-link

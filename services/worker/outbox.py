@@ -88,6 +88,8 @@ class OutboxWorker:
             return self._deliver_location_check_decided(event)
         if event_type in ("referral.inactivity_alert", "referral.upline_alert"):
             return self._deliver_referral_alert(event, event_type)
+        if event_type == "survey.seller_assigned":
+            return self._deliver_survey_seller_assigned(event)
         if event_type != "product.published":
             return "unhandled", f"Unhandled event_type: {event_type}"
 
@@ -327,6 +329,60 @@ class OutboxWorker:
         else:
             text = "Уведомление по реферальной программе"
         return self._send_tg_message(user_id, text)
+
+    def _deliver_survey_seller_assigned(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        payload = event.get("payload") or {}
+        seller_id = payload.get("seller_id")
+        if not seller_id:
+            return "failed", "Missing seller_id"
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        product_name = str(payload.get("product_name") or "").strip()
+        category_name = str(payload.get("category_name") or "").strip()
+        lines = [
+            "🔔 Новый онлайн-запрос покупателя!",
+            "",
+            f"Товар: {product_name}",
+        ]
+        if category_name:
+            lines.append(f"Категория: {category_name}")
+        lines.append("⏱ Ответьте в течение 30 минут.")
+        text = "\n".join(lines)
+
+        webapp_base = (os.getenv("MINIAPP_URL") or os.getenv("WEBAPP_URL") or "").strip()
+        reply_markup: dict[str, Any] | None = None
+        if webapp_base:
+            reply_markup = {
+                "inline_keyboard": [
+                    [
+                        {
+                            "text": "📩 Открыть запросы",
+                            "web_app": {"url": f"{webapp_base.rstrip('/')}/seller/requests"},
+                        }
+                    ]
+                ]
+            }
+        elif self.link_bot:
+            reply_markup = {
+                "inline_keyboard": [[{"text": "🤖 Открыть в боте", "url": self.link_bot}]]
+            }
+
+        tg_base = f"https://api.telegram.org/bot{self.bot_token}"
+        body: dict[str, Any] = {"chat_id": seller_id, "text": text}
+        if reply_markup is not None:
+            body["reply_markup"] = reply_markup
+        try:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.post(f"{tg_base}/sendMessage", json=body)
+                if resp.status_code >= 500:
+                    return "pending", self._sanitize_error(f"Telegram server error: HTTP {resp.status_code}")
+                if resp.status_code >= 400:
+                    return "failed", self._sanitize_error(f"Telegram API error ({resp.status_code})")
+                if not resp.json().get("ok"):
+                    return "failed", "Telegram API returned ok=false"
+                return "published", None
+        except httpx.HTTPError as exc:
+            return "pending", self._sanitize_error(f"Telegram transport error: {exc}")
 
     def run_once(self, limit: int = 10) -> int:
         events = self.claim_events(limit=limit)
