@@ -190,7 +190,7 @@ test.describe('TOV-037: Ozon feed, detail modal clarify flow, and all markets', 
     await expect(dialog).toContainText('~120 шт.')
     await expect(dialog).toContainText('Наличие не всегда соответствует')
     await dialog.getByRole('button', { name: 'Уточнить' }).click()
-    await expect(dialog.getByRole('link', { name: /Спросить этого продавца/ })).toHaveAttribute('href', '/users/7001')
+    await expect(dialog.getByRole('button', { name: /Спросить этого продавца/ })).toBeVisible()
     await expect(dialog.getByRole('link', { name: /Опросить всех продавцов онлайн/ })).toHaveAttribute('href', '/surveys/new')
     await expect(dialog.getByRole('link', { name: 'Перейти к подписке' })).toHaveAttribute('href', '/subscription')
 

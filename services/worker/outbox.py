@@ -92,6 +92,8 @@ class OutboxWorker:
             return self._deliver_referral_alert(event, event_type)
         if event_type == "survey.seller_assigned":
             return self._deliver_survey_seller_assigned(event)
+        if event_type == "chat.message_received":
+            return self._deliver_chat_message_received(event)
         if event_type != "product.published":
             return "unhandled", f"Unhandled event_type: {event_type}"
 
@@ -394,6 +396,23 @@ class OutboxWorker:
             button_text="📩 Открыть запросы",
         )
         return self._send_tg_message_with_markup(seller_id, text, reply_markup)
+
+    def _deliver_chat_message_received(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        payload = event.get("payload") or {}
+        recipient_id = payload.get("recipient_id")
+        room_id = payload.get("room_id")
+        if not recipient_id or not room_id:
+            return "failed", "Missing recipient_id or room_id"
+        if not self.bot_token or not self.bot_token.strip():
+            return "failed", "BOT_TOKEN is not configured"
+        sender_name = str(payload.get("sender_name") or "Участник").strip()
+        preview = str(payload.get("body_preview") or "").strip()
+        text = f"💬 Новое сообщение от {sender_name}\n\n{preview}" if preview else f"💬 Новое сообщение от {sender_name}"
+        reply_markup = self._build_survey_markup(
+            f"/chats/{room_id}",
+            button_text="💬 Открыть чат",
+        )
+        return self._send_tg_message_with_markup(recipient_id, text, reply_markup)
 
     def _process_survey_outbox(self) -> int:
         with httpx.Client(timeout=self.timeout) as client:

@@ -1,8 +1,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { normalizeApiError } from '../../shared/api/client'
+import { openDirectChat } from '../chat/api'
 
 export function useProductFeedDetail(props, emit) {
+  const router = useRouter()
   const showClarifyOptions = ref(false)
   const imageFailed = ref(false)
+  const openingChat = ref(false)
+  const chatError = ref('')
 
   const hasVisiblePhoto = computed(() => Boolean(props.item?.photo_url) && !imageFailed.value)
 
@@ -78,6 +84,27 @@ export function useProductFeedDetail(props, emit) {
 
   function toggleClarify() {
     showClarifyOptions.value = !showClarifyOptions.value
+    chatError.value = ''
+  }
+
+  async function startSellerChat() {
+    if (!props.isAuthenticated) {
+      closeModal()
+      router.push('/login?redirect=/feed')
+      return
+    }
+    if (openingChat.value || !props.item?.user_id) return
+    openingChat.value = true
+    chatError.value = ''
+    try {
+      const room = await openDirectChat(props.item.user_id)
+      closeModal()
+      router.push(`/chats/${room.id}`)
+    } catch (err) {
+      chatError.value = normalizeApiError(err).message
+    } finally {
+      openingChat.value = false
+    }
   }
 
   function closeModal() {
@@ -101,6 +128,8 @@ export function useProductFeedDetail(props, emit) {
   return {
     showClarifyOptions,
     imageFailed,
+    openingChat,
+    chatError,
     hasVisiblePhoto,
     formattedPrice,
     quantityDisplay,
@@ -113,6 +142,7 @@ export function useProductFeedDetail(props, emit) {
     sellerContactTarget,
     surveyTarget,
     toggleClarify,
+    startSellerChat,
     closeModal
   }
 }

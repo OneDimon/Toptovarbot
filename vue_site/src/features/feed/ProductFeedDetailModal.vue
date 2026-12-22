@@ -52,10 +52,16 @@
         </div>
 
         <div v-if="showClarifyOptions" class="feed-modal__options" aria-label="Варианты уточнения">
-          <router-link :to="sellerContactTarget" class="feed-modal__option" @click="closeModal">
-            <strong>Спросить этого продавца</strong>
-            <span>Контакты точки (прямой чат внутри приложения — в следующем обновлении)</span>
-          </router-link>
+          <button
+            type="button"
+            class="feed-modal__option feed-modal__option--btn"
+            :disabled="openingChat"
+            @click="startSellerChat"
+          >
+            <strong>{{ openingChat ? 'Открываем чат…' : 'Спросить этого продавца' }}</strong>
+            <span>Откроем постоянный личный чат с точкой продавца</span>
+          </button>
+          <p v-if="chatError" class="feed-modal__chat-error" role="alert">{{ chatError }}</p>
 
           <router-link :to="surveyTarget" class="feed-modal__option feed-modal__option--accent" @click="closeModal">
             <strong>Опросить всех продавцов онлайн (15–30 мин)</strong>
@@ -114,6 +120,8 @@ const emit = defineEmits(['close'])
 const {
   showClarifyOptions,
   imageFailed,
+  openingChat,
+  chatError,
   hasVisiblePhoto,
   formattedPrice,
   quantityDisplay,
@@ -123,9 +131,9 @@ const {
   categoryChips,
   rawDate,
   formattedDate,
-  sellerContactTarget,
   surveyTarget,
   toggleClarify,
+  startSellerChat,
   closeModal
 } = useProductFeedDetail(props, emit)
 </script>

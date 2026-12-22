@@ -23,6 +23,8 @@ import SubscriptionView from '../features/subscription/SubscriptionView.vue'
 import NotificationsView from '../features/notifications/NotificationsView.vue'
 import SurveyResultsView from '../features/survey/SurveyResultsView.vue'
 import ProductFeedView from '../features/feed/ProductFeedView.vue'
+import ChatsListView from '../features/chat/ChatsListView.vue'
+import ChatRoomView from '../features/chat/ChatRoomView.vue'
 
 import catalogRoutes from '../features/catalog/routes'
 import publicationRoutes from '../features/publication/routes'
@@ -62,6 +64,18 @@ const routes = [
     path: '/feed',
     name: 'ProductFeed',
     component: ProductFeedView
+  },
+  {
+    path: '/chats',
+    name: 'Chats',
+    component: ChatsListView,
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/chats/:roomId',
+    name: 'ChatRoom',
+    component: ChatRoomView,
+    meta: { requiresAuth: true }
   },
   {
     path: '/seller/profile',

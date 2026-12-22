@@ -157,6 +157,18 @@
   background: #eff6ff;
 }
 
+.feed-modal__option--btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feed-modal__chat-error {
+  margin: 0;
+  font-size: 12px;
+  color: #b91c1c;
+}
+
 .feed-modal__sub-hint {
   display: grid;
   gap: 6px;
