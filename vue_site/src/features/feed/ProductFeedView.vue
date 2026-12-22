@@ -58,6 +58,7 @@
         :key="item.id"
         :item="item"
         :is-authenticated="isAuthenticated"
+        @select="openDetail"
       />
 
       <ErrorState v-if="error" :message="error" @retry="loadMore" />
@@ -73,6 +74,14 @@
         </button>
       </div>
     </div>
+
+    <ProductFeedDetailModal
+      v-if="selectedItem"
+      :item="selectedItem"
+      :is-authenticated="isAuthenticated"
+      :has-subscription="hasSubscription"
+      @close="closeDetail"
+    />
   </section>
 </template>
 
@@ -81,6 +90,7 @@ import EmptyState from '../../shared/ui/EmptyState.vue'
 import ErrorState from '../../shared/ui/ErrorState.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
 import ProductFeedCard from './ProductFeedCard.vue'
+import ProductFeedDetailModal from './ProductFeedDetailModal.vue'
 import { useProductFeed } from './useProductFeed'
 
 const {
@@ -94,7 +104,11 @@ const {
   loadingMore,
   error,
   hasMore,
+  selectedItem,
   isAuthenticated,
+  hasSubscription,
+  openDetail,
+  closeDetail,
   loadInitial,
   loadMore,
   applyFilters,

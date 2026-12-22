@@ -25,6 +25,10 @@
         <input v-model="form.price" type="number" min="0" step="1" required :disabled="isBusy" />
       </FormField>
 
+      <FormField label="Количество (шт., по желанию)" optional-hint="необязательно">
+        <input v-model.trim="form.quantity" inputmode="numeric" pattern="[0-9]*" maxlength="9" placeholder="Например: 50" :disabled="isBusy" />
+      </FormField>
+
       <PhotoUploadField
         ref="photoFieldRef"
         label="Фото товара"

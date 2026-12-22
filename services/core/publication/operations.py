@@ -128,6 +128,7 @@ def _hash_request(user_id: int, payload: PublishProductRequest) -> str:
             "category_two": payload.category_two,
             "category_three": payload.category_three,
             "price": payload.price,
+            "quantity": payload.quantity,
             "photo": payload.photo,
         },
         sort_keys=True,
@@ -196,6 +197,7 @@ def publish_product(
             category_two=payload.category_two,
             category_three=payload.category_three,
             price=payload.price,
+            quantity=payload.quantity,
             photo=validated_photo,
             publication_status="queued",
         )
@@ -214,6 +216,8 @@ def publish_product(
                 "category_two": payload.category_two,
                 "category_three": payload.category_three,
                 "price": payload.price,
+                "quantity": payload.quantity,
+                "date_publication": str(product_row["date_publication"]),
                 "photo": validated_photo,
             },
         )
@@ -324,12 +328,15 @@ def list_product_feed(
                 category_two=row.get("category_two") or "",
                 category_three=row.get("category_three") or "",
                 price=int(row["price"]) if row.get("price") is not None else 0,
+                quantity=int(row["quantity"]) if row.get("quantity") is not None else None,
                 photo_url=photo_url,
                 date_publication=row.get("date_publication"),
                 published_at=row.get("published_at"),
                 seller_organization=seller_organization,
                 seller_market=seller_market,
                 seller_location_summary=seller_location_summary,
+                seller_rating_avg=float(row.get("seller_rating_avg") or 0.0),
+                seller_rating_count=int(row.get("seller_rating_count") or 0),
             )
         )
 

@@ -16,6 +16,7 @@ export function usePublishProduct() {
     name: "",
     description: "",
     price: "",
+    quantity: "",
   });
 
   const selectedCategory = ref(null);
@@ -46,7 +47,7 @@ export function usePublishProduct() {
   }
 
   watch(
-    () => [form.name, form.description, form.price, selectedCategory.value],
+    () => [form.name, form.description, form.price, form.quantity, selectedCategory.value],
     resetIdempotencyKey
   );
 
@@ -80,6 +81,7 @@ export function usePublishProduct() {
     form.name = "";
     form.description = "";
     form.price = "";
+    form.quantity = "";
     selectedCategory.value = null;
     categoryPickerRef.value?.reset?.();
     clearPhoto();
@@ -159,6 +161,15 @@ export function usePublishProduct() {
       errorMessage.value = "Укажите цену товара в рублях целым неотрицательным числом";
       return;
     }
+    const rawQty = String(form.quantity ?? "").trim();
+    let parsedQuantity = null;
+    if (rawQty !== "") {
+      parsedQuantity = Number(rawQty);
+      if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0) {
+        errorMessage.value = "Укажите количество товара целым неотрицательным числом или оставьте пустым";
+        return;
+      }
+    }
     if (!photoFile.value && !uploadedPhotoUrl) {
       photoError.value = "Прикрепите фото товара.";
       return;
@@ -188,6 +199,7 @@ export function usePublishProduct() {
           category_two: selectedCategory.value.category_two || "",
           category_three: selectedCategory.value.category_three || "",
           price: parsedPrice,
+          quantity: parsedQuantity,
           photo: uploadedPhotoUrl,
         },
         { headers: { "Idempotency-Key": draftIdempotencyKey } }

@@ -14,6 +14,7 @@ class PublishProductRequest(BaseModel):
     category_two: str = Field(default="", max_length=100)
     category_three: str = Field(default="", max_length=100)
     price: int
+    quantity: int | None = Field(default=None, ge=0)
     photo: str = Field(..., min_length=1, max_length=1000)
 
     @field_validator("price")
@@ -45,6 +46,7 @@ class ProductDTO(BaseModel):
     category_two: str
     category_three: str
     price: int
+    quantity: int | None = None
     photo: str
     date_publication: date
     available: bool = True
@@ -75,12 +77,15 @@ class ProductFeedItemDTO(BaseModel):
     category_two: str
     category_three: str
     price: int
+    quantity: int | None = None
     photo_url: str
     date_publication: date | None = None
     published_at: datetime | None = None
     seller_organization: str | None = None
     seller_market: str | None = None
     seller_location_summary: str | None = None
+    seller_rating_avg: float = 0.0
+    seller_rating_count: int = 0
 
 
 class ProductFeedResponse(BaseModel):

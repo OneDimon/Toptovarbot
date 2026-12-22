@@ -15,8 +15,18 @@ export function useProductFeed() {
   const error = ref('')
   const hasMore = ref(false)
   const nextCursor = ref(null)
+  const selectedItem = ref(null)
 
   const isAuthenticated = computed(() => Boolean(sessionState.user))
+  const hasSubscription = computed(() => Boolean(sessionState.user?.subscription))
+
+  function openDetail(item) {
+    selectedItem.value = item
+  }
+
+  function closeDetail() {
+    selectedItem.value = null
+  }
 
   let activeRequestId = 0
 
@@ -127,7 +137,11 @@ export function useProductFeed() {
     error,
     hasMore,
     nextCursor,
+    selectedItem,
     isAuthenticated,
+    hasSubscription,
+    openDetail,
+    closeDetail,
     loadInitial,
     loadMore,
     applyFilters,

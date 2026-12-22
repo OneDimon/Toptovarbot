@@ -104,8 +104,15 @@ class OutboxWorker:
         name = payload.get("name", "")
         description = payload.get("description", "")
         price = payload.get("price", 0)
+        quantity = payload.get("quantity")
+        date_publication = payload.get("date_publication")
         photo = str(payload.get("photo", "") or "")
-        caption = f"{name}\n {description} \n цена:  {price}"
+        caption_parts = [f"{name}\n {description} \n цена:  {price}"]
+        if quantity is not None:
+            caption_parts.append(f"Количество: ~{quantity} шт. (уточняйте у продавца)")
+        if date_publication:
+            caption_parts.append(f"Дата: {date_publication}")
+        caption = "\n".join(caption_parts)
 
         reply_markup: dict[str, Any] | None = None
         if self.link_bot:

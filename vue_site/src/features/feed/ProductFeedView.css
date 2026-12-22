@@ -107,8 +107,8 @@
 
 .feed-stream {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   min-width: 0;
   align-items: stretch;
 }
@@ -132,6 +132,7 @@
 @media (min-width: 640px) {
   .feed-stream {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 }
 
@@ -159,6 +160,7 @@
 @media (min-width: 900px) {
   .feed-stream {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 

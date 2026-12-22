@@ -4,6 +4,16 @@ from uuid import UUID
 
 from psycopg import Connection
 
+DEFAULT_FEED_MARKETS: tuple[str, ...] = (
+    "р-к Садовод",
+    "ТЯК Москва",
+    "р-к Южные ворота",
+    "Апрашка",
+    "Северные ворота",
+    "Бывш. гостиница Хмельницкий",
+    "Поставщики из Китая",
+)
+
 
 class PublicationRepository:
     def get_idempotency(
@@ -83,6 +93,7 @@ class PublicationRepository:
         category_two: str,
         category_three: str,
         price: int,
+        quantity: int | None = None,
         photo: str,
         publication_status: str = "queued",
     ) -> dict[str, Any]:
@@ -91,11 +102,11 @@ class PublicationRepository:
                 """
                 INSERT INTO product (
                     user_id, name, description, category, category_two, category_three,
-                    price, photo, date_publication, available, publication_status
+                    price, quantity, photo, date_publication, available, publication_status
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_DATE, TRUE, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_DATE, TRUE, %s)
                 RETURNING id, user_id, name, description, category, category_two, category_three,
-                          price, photo, date_publication, available, publication_status,
+                          price, quantity, photo, date_publication, available, publication_status,
                           delivery_error, outbox_event_id, published_at
                 """,
                 (
@@ -106,6 +117,7 @@ class PublicationRepository:
                     category_two,
                     category_three,
                     price,
+                    quantity,
                     photo,
                     publication_status,
                 ),
@@ -124,7 +136,7 @@ class PublicationRepository:
                 SET outbox_event_id = %s
                 WHERE id = %s
                 RETURNING id, user_id, name, description, category, category_two, category_three,
-                          price, photo, date_publication, available, publication_status,
+                          price, quantity, photo, date_publication, available, publication_status,
                           delivery_error, outbox_event_id, published_at
                 """,
                 (outbox_event_id, product_id),
@@ -138,7 +150,7 @@ class PublicationRepository:
             cur.execute(
                 """
                 SELECT id, user_id, name, description, category, category_two, category_three,
-                       price, photo, date_publication, available, publication_status,
+                       price, quantity, photo, date_publication, available, publication_status,
                        delivery_error, outbox_event_id, published_at
                 FROM product
                 WHERE id = %s
@@ -154,7 +166,7 @@ class PublicationRepository:
             cur.execute(
                 """
                 SELECT id, user_id, name, description, category, category_two, category_three,
-                       price, photo, date_publication, available, publication_status,
+                       price, quantity, photo, date_publication, available, publication_status,
                        delivery_error, outbox_event_id, published_at
                 FROM product
                 WHERE user_id = %s
@@ -226,12 +238,15 @@ class PublicationRepository:
 
         sql = f"""
             SELECT p.id, p.user_id, p.name, p.description, p.category, p.category_two,
-                   p.category_three, p.price, p.photo, p.date_publication, p.published_at,
+                   p.category_three, p.price, p.quantity, p.photo, p.date_publication, p.published_at,
                    u.organization AS seller_organization,
                    loc.name_of_place AS seller_market,
-                   loc.sector, loc.building, loc.floar, loc.line, loc.place, loc.address
+                   loc.sector, loc.building, loc.floar, loc.line, loc.place, loc.address,
+                   COALESCE(rc.avg_rating, 0) AS seller_rating_avg,
+                   COALESCE(rc.total_reviews, 0) AS seller_rating_count
             FROM product p
             LEFT JOIN users u ON u.user_id = p.user_id
+            LEFT JOIN user_rating_cache rc ON rc.user_id = p.user_id
             LEFT JOIN LATERAL (
                 SELECT name_of_place, sector, building, floar, line, place, address
                 FROM location l
@@ -264,23 +279,29 @@ class PublicationRepository:
 
             cur.execute(
                 """
-                SELECT DISTINCT TRIM(loc.name_of_place) AS val
-                FROM product p
-                LEFT JOIN LATERAL (
-                    SELECT name_of_place
-                    FROM location l
-                    WHERE l.user_id = p.user_id
-                    ORDER BY l.id DESC
-                    LIMIT 1
-                ) loc ON TRUE
-                WHERE p.available IS TRUE
-                  AND loc.name_of_place IS NOT NULL
-                  AND TRIM(loc.name_of_place) <> ''
+                SELECT DISTINCT TRIM(name_of_place) AS val
+                FROM location
+                WHERE name_of_place IS NOT NULL
+                  AND TRIM(name_of_place) <> ''
+                UNION
+                SELECT DISTINCT TRIM(name_of_place) AS val
+                FROM location_loader
+                WHERE name_of_place IS NOT NULL
+                  AND TRIM(name_of_place) <> ''
                 ORDER BY val ASC
-                LIMIT 100
+                LIMIT 200
                 """
             )
-            markets = [str(row["val"]) for row in cur.fetchall()]
+            db_markets = [str(row["val"]).strip() for row in cur.fetchall() if str(row["val"]).strip()]
+
+        seen: dict[str, str] = {}
+        for mkt in DEFAULT_FEED_MARKETS:
+            seen[mkt.casefold()] = mkt
+        for mkt in db_markets:
+            key = mkt.casefold()
+            if key not in seen:
+                seen[key] = mkt
+        markets = sorted(seen.values(), key=lambda s: (s.casefold(), s))
 
         return categories, markets
 
