@@ -47,8 +47,8 @@ def _seed_seller(conn: psycopg.Connection, user_id: int, org: str, market: str) 
     conn.execute("DELETE FROM location WHERE user_id = %s", (user_id,))
     conn.execute(
         """
-        INSERT INTO location (user_id, name_of_place, sector, line, place, photo, verified)
-        VALUES (%s, %s, 'А', '5', '12', 'img/test_loc.jpg', TRUE)
+        INSERT INTO location (user_id, name_of_place, sector, line, place, address, photo, verified)
+        VALUES (%s, %s, 'А', '5', '12', 'ул. Складская 1', 'img/test_loc.jpg', TRUE)
         """,
         (user_id, market),
     )
