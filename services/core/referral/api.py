@@ -4,11 +4,13 @@ from core.auth import require_service_token
 from core.auth.security import SessionUser, get_current_session
 from core.referral.monthly import run_monthly_referral_calculation
 from core.referral.operations import (
+    get_admin_referral_roots,
     get_referral_summary,
     get_referral_tree,
     get_referral_tree_children,
 )
 from core.referral.schemas import (
+    AdminReferralRootsResponse,
     MonthlyRunRequest,
     MonthlyRunResponse,
     ReferralChildrenPageResponse,
@@ -17,6 +19,7 @@ from core.referral.schemas import (
 )
 
 public_router = APIRouter(prefix="/api/v1/referral", tags=["referral"])
+admin_router = APIRouter(prefix="/api/v1/admin/referral", tags=["referral"])
 internal_router = APIRouter(
     prefix="/internal/v1/referral",
     tags=["referral"],
@@ -119,3 +122,29 @@ def internal_run_monthly_referral(
     with request.app.state.db_pool.connection() as conn:
         result = run_monthly_referral_calculation(conn, period_key=payload.period_key)
         return MonthlyRunResponse.model_validate(result)
+
+
+@admin_router.get("/roots", response_model=AdminReferralRootsResponse)
+def admin_get_referral_roots(
+    request: Request,
+    q: str = Query(default=""),
+    status: str = Query(default=""),
+    active: str = Query(default=""),
+    sort: str = Query(default="points_desc"),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    children_limit: int = Query(default=10, ge=1, le=100),
+    session: SessionUser = Depends(get_current_session),
+) -> AdminReferralRootsResponse:
+    with request.app.state.db_pool.connection() as conn:
+        return get_admin_referral_roots(
+            conn,
+            actor_user_id=session.user_id,
+            q=q,
+            status=status,
+            active=active,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+            children_limit=children_limit,
+        )

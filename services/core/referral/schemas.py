@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -96,5 +98,15 @@ class ReferralChildrenPageResponse(BaseModel):
     total: int = 0
     offset: int = 0
     limit: int = 10
+    has_more: bool = False
+    items: list[ReferralTreeNodeDTO] = Field(default_factory=list)
+
+
+class AdminReferralRootsResponse(BaseModel):
+    mode: Literal["roots", "search"] = "roots"
+    total_referral_users: int = 0
+    total: int = 0
+    offset: int = 0
+    limit: int = 20
     has_more: bool = False
     items: list[ReferralTreeNodeDTO] = Field(default_factory=list)

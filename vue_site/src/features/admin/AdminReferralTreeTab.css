@@ -1,0 +1,90 @@
+.tt-admin-tree {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.tt-admin-tree__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  font-size: 13px;
+  color: #334155;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tt-admin-tree__clear-root {
+  margin-left: auto;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.tt-admin-tree__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-sizing: border-box;
+  align-items: end;
+}
+
+.tt-admin-tree__field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.tt-admin-tree__field input,
+.tt-admin-tree__field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.tt-admin-tree__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  grid-column: 1 / -1;
+}
+
+.tt-admin-tree__actions button {
+  flex: 1 1 120px;
+}
+
+.tt-admin-tree__body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tt-admin-tree__more {
+  display: flex;
+  justify-content: center;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+@media (min-width: 640px) {
+  .tt-admin-tree__actions button {
+    flex: 0 0 auto;
+  }
+}

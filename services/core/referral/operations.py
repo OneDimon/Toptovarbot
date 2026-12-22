@@ -6,6 +6,7 @@ from core.errors import CoreError
 from core.referral.coral_rules import RANK_SPECS, is_director_rank
 from core.referral.repository import ReferralRepository
 from core.referral.schemas import (
+    AdminReferralRootsResponse,
     DirectReferralDTO,
     NextRankDTO,
     ReferralChildrenPageResponse,
@@ -368,6 +369,62 @@ def get_referral_tree_children(
     ]
     return ReferralChildrenPageResponse(
         parent_id=parent_id,
+        total=total,
+        offset=offset,
+        limit=limit,
+        has_more=(offset + len(items)) < total,
+        items=items,
+    )
+
+
+def get_admin_referral_roots(
+    conn: Connection,
+    *,
+    actor_user_id: int,
+    q: str = "",
+    status: str = "",
+    active: str = "",
+    sort: str = "points_desc",
+    limit: int = 20,
+    offset: int = 0,
+    children_limit: int = 10,
+    repo: ReferralRepository | None = None,
+) -> AdminReferralRootsResponse:
+    repository = repo or ReferralRepository()
+    actor_rights = repository.get_user_rights(conn, actor_user_id)
+    if actor_rights != "admin":
+        raise CoreError("forbidden", "Требуются права администратора", 403)
+
+    total_referral_users = repository.count_all_referrals(conn)
+    mode, total, rows = repository.list_admin_tree_entries(
+        conn,
+        q=q,
+        status=status,
+        active=active,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+    items = [_row_to_tree_node(row, level=0) for row in rows]
+
+    if mode == "roots" and len(items) == 1 and items[0].children_count > 0 and children_limit > 0:
+        total_children, child_rows = repository.list_children_page(
+            conn,
+            items[0].user_id,
+            limit=children_limit,
+            offset=0,
+            sort=sort,
+        )
+        items[0].children = [
+            _row_to_tree_node(child_row, level=1, fallback_referrer_id=items[0].user_id)
+            for child_row in child_rows
+        ]
+        items[0].children_count = total_children
+        items[0].has_more_children = total_children > len(items[0].children)
+
+    return AdminReferralRootsResponse(
+        mode=mode,
+        total_referral_users=total_referral_users,
         total=total,
         offset=offset,
         limit=limit,

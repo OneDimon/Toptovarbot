@@ -27,6 +27,7 @@ from core.moderation.api import internal_router as moderation_internal_router
 from core.moderation.api import public_router as moderation_public_router
 from core.verification.api import internal_router as verification_internal_router
 from core.verification.api import public_router as verification_public_router
+from core.referral.api import admin_router as referral_admin_router
 from core.referral.api import internal_router as referral_internal_router
 from core.referral.api import public_router as referral_public_router
 from core.subscription.api import internal_router as subscription_internal_router
@@ -81,6 +82,7 @@ def create_app(db_pool: DatabasePool | None = None) -> FastAPI:
     app.include_router(verification_public_router)
     app.include_router(verification_internal_router)
     app.include_router(referral_public_router)
+    app.include_router(referral_admin_router)
     app.include_router(referral_internal_router)
     app.include_router(subscription_public_router)
     app.include_router(subscription_internal_router)

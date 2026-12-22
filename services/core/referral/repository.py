@@ -390,3 +390,72 @@ class ReferralRepository:
                 return 0, []
             cur.execute(data_sql, (parent_id, parent_id, *filter_params, limit, offset))
             return total, list(cur.fetchall())
+
+    def count_all_referrals(self, conn: Connection) -> int:
+        with conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*)::int AS total FROM referral")
+            row = cur.fetchone()
+            return int(row["total"] or 0) if row else 0
+
+    def list_admin_tree_entries(
+        self,
+        conn: Connection,
+        *,
+        q: str = "",
+        status: str = "",
+        active: str = "",
+        sort: str = "points_desc",
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[str, int, list[dict[str, Any]]]:
+        filter_sql, filter_params = _build_referral_filters(q=q, status=status, active=active)
+        sort_clause = _resolve_sort_clause(sort)
+        if filter_sql:
+            mode = "search"
+            where_sql = " AND ".join(filter_sql)
+            order_sql = sort_clause
+        else:
+            mode = "roots"
+            where_sql = "(r.referrer_id IS NULL OR r.referrer_id = r.user_id)"
+            order_sql = f"COALESCE(cc.children_count, 0) DESC, {sort_clause}"
+
+        count_sql = f"""
+            SELECT COUNT(*)::int AS total
+            FROM referral r
+            LEFT JOIN users u ON u.user_id = r.user_id
+            WHERE {where_sql}
+        """
+        data_sql = f"""
+            SELECT
+                r.id,
+                r.user_id,
+                r.referrer_id,
+                COALESCE(NULLIF(BTRIM(u.name), ''), 'Пользователь ' || r.user_id::text) AS name,
+                COALESCE(r.status, 'ASSISTANT') AS status,
+                r.last_status,
+                r.potential_status,
+                COALESCE(r.points, 0) AS points,
+                COALESCE(r.group_points, 0) AS group_points,
+                COALESCE(r.sop, 0) AS sop,
+                COALESCE(cc.children_count, 0)::int AS children_count
+            FROM referral r
+            LEFT JOIN users u ON u.user_id = r.user_id
+            LEFT JOIN rank_config rk ON rk.rank_name = COALESCE(r.status, 'ASSISTANT')
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*)::int AS children_count
+                FROM referral c
+                WHERE c.referrer_id = r.user_id
+                  AND c.user_id <> r.user_id
+            ) cc ON TRUE
+            WHERE {where_sql}
+            ORDER BY {order_sql}
+            LIMIT %s OFFSET %s
+        """
+        with conn.cursor() as cur:
+            cur.execute(count_sql, tuple(filter_params))
+            count_row = cur.fetchone()
+            total = int(count_row["total"] or 0) if count_row else 0
+            if total == 0:
+                return mode, 0, []
+            cur.execute(data_sql, (*filter_params, limit, offset))
+            return mode, total, list(cur.fetchall())
