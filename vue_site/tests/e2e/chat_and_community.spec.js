@@ -231,4 +231,108 @@ test.describe('TOV-038: Chats list, Community chat, and point direct chat', () =
     await expect(page.getByRole('heading', { name: 'ИП Север' })).toBeVisible()
     await expect(page.getByText('р-к Южные ворота · линия 4, пав 12')).toBeVisible()
   })
+
+  test('POS + BND: floating chat widget opens in bottom-right, sends message, keeps fixed height frame', async ({ page }) => {
+    const pageErrors = []
+    page.on('pageerror', (err) => pageErrors.push(err.message))
+    await injectTelegramWebApp(page, initData)
+    await stubChatApi(page)
+
+    await page.goto('/feed')
+    const fab = page.getByRole('button', { name: 'Открыть мини-чат' })
+    await expect(fab).toBeVisible()
+    await fab.click()
+
+    const popup = page.getByRole('dialog', { name: 'Мини-чат' })
+    await expect(popup).toBeVisible()
+    const boxBefore = await popup.boundingBox()
+    await popup.getByRole('button', { name: /Чат сообщества/ }).click()
+    await expect(popup.getByText('Добро пожаловать!')).toBeVisible()
+
+    await popup.getByLabel('Сообщение в мини-чате').fill('Пишу прямо из всплывашки!')
+    await popup.locator('form.tt-chat-popup__composer button[type="submit"]').click()
+    await expect(popup.getByText('Пишу прямо из всплывашки!')).toBeVisible()
+
+    const boxAfter = await popup.boundingBox()
+    expect(Math.abs(boxAfter.height - boxBefore.height)).toBeLessThanOrEqual(2)
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    )
+    expect(overflow).toBe(false)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('POS + BND: /chats/1 loads last 50 messages in fixed-height box and auto-loads older on scroll up', async ({ page }) => {
+    const beforeIdRequests = []
+    await injectTelegramWebApp(page, initData)
+
+    const recent50 = Array.from({ length: 50 }, (_, i) => ({
+      id: 101 + i,
+      room_id: 1,
+      sender_id: 7001,
+      sender_name: 'Участник',
+      body: `Сообщение #${101 + i}`,
+      created_at: '2026-12-23T10:00:00Z',
+      is_mine: i % 2 === 0
+    }))
+    const older2 = [
+      { id: 99, room_id: 1, sender_id: 7001, sender_name: 'Участник', body: 'Старое сообщение #99', created_at: '2026-12-23T09:50:00Z', is_mine: false },
+      { id: 100, room_id: 1, sender_id: 7001, sender_name: 'Участник', body: 'Старое сообщение #100', created_at: '2026-12-23T09:51:00Z', is_mine: false }
+    ]
+
+    await page.route('**/api/v1/**', async (route) => {
+      const request = route.request()
+      const method = request.method()
+      const url = new URL(request.url())
+      const pathname = url.pathname
+
+      if (pathname === '/api/v1/auth/telegram-webapp' && method === 'POST') {
+        return route.fulfill({ json: { user: userProfile, onboarding_required: false } })
+      }
+      if ((pathname === '/api/v1/auth/me' || pathname === '/api/v1/me') && method === 'GET') {
+        return route.fulfill({ json: userProfile })
+      }
+      if (pathname === '/api/v1/chats/1/messages' && method === 'GET') {
+        const beforeId = url.searchParams.get('before_id')
+        const room = {
+          id: 1,
+          room_type: 'community',
+          title: 'Чат сообщества',
+          subtitle: 'Обсуждения и вопросы участников',
+          created_at: '2026-12-23T09:00:00Z',
+          updated_at: '2026-12-23T10:00:00Z'
+        }
+        if (beforeId) {
+          beforeIdRequests.push(beforeId)
+          return route.fulfill({
+            json: { room, items: older2, next_before_id: null, has_more: false }
+          })
+        }
+        return route.fulfill({
+          json: { room, items: recent50, next_before_id: 101, has_more: true }
+        })
+      }
+      return route.fulfill({ status: 404, json: { error: { code: 'not_found' } } })
+    })
+
+    await page.goto('/chats/1')
+    const box = page.locator('.tt-room__messages')
+    await expect(box).toContainText('Сообщение #150')
+
+    const initialHeight = (await box.boundingBox()).height
+    const isScrollable = await box.evaluate((el) => el.scrollHeight > el.clientHeight)
+    expect(isScrollable).toBe(true)
+
+    // Scroll to top -> triggers automatic loadEarlier via before_id=101
+    await box.evaluate((el) => {
+      el.scrollTop = 0
+      el.dispatchEvent(new Event('scroll'))
+    })
+    await expect.poll(() => beforeIdRequests.includes('101')).toBe(true)
+    await expect(box).toContainText('Старое сообщение #99')
+
+    const heightAfter = (await box.boundingBox()).height
+    expect(Math.abs(heightAfter - initialHeight)).toBeLessThanOrEqual(2)
+  })
 })

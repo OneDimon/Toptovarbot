@@ -11,15 +11,21 @@
     <LoadingState v-if="loading" message="Загружаем сообщения…" />
     <ErrorState v-else-if="error && !room" :message="error" @retry="loadInitial(false)" />
     <template v-else>
-      <div class="tt-room__messages">
+      <div
+        ref="messagesContainerRef"
+        class="tt-room__messages"
+        @scroll.passive="onMessagesScroll"
+      >
+        <p v-if="loadingMore" class="tt-room__loading-more" role="status">
+          Загружаем ранние…
+        </p>
         <button
-          v-if="hasMore"
+          v-else-if="hasMore"
           type="button"
           class="tt-room__earlier"
-          :disabled="loadingMore"
           @click="loadEarlier"
         >
-          {{ loadingMore ? 'Загружаем…' : 'Загрузить ранние сообщения' }}
+          Загрузить ранние сообщения
         </button>
 
         <EmptyState
@@ -71,6 +77,7 @@ import LoadingState from '../../shared/ui/LoadingState.vue'
 import { useChatRoom } from './useChatRoom'
 
 const {
+  messagesContainerRef,
   loading,
   loadingMore,
   sending,
@@ -82,6 +89,7 @@ const {
   draft,
   loadInitial,
   loadEarlier,
+  onMessagesScroll,
   submitMessage,
   formatTime
 } = useChatRoom()

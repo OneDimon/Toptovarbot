@@ -64,14 +64,18 @@
       <router-link to="/profile" class="tt-mobile-link" active-class="is-active">Настройки</router-link>
       <router-link to="/about" class="tt-mobile-link" active-class="is-active">О сервисе</router-link>
     </nav>
+
+    <ChatFloatingWidget v-if="showChatWidget" />
   </div>
 </template>
 
 <script setup>
+import ChatFloatingWidget from '../features/chat/ChatFloatingWidget.vue'
 import { useAppShell } from './useAppShell'
 
 const {
   showNav,
+  showChatWidget,
   isKeyboardOpen,
   unreadCount,
   liveToast,

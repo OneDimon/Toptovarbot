@@ -30,6 +30,8 @@ export function useAppShell() {
     return Boolean(sessionState.user)
   })
 
+  const showChatWidget = computed(() => showNav.value && !route.path.startsWith('/chats'))
+
   function pollNow() {
     if (showNav.value && typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
       refreshUnreadCount({ notifyOnIncrease: true })
@@ -144,6 +146,7 @@ export function useAppShell() {
 
   return {
     showNav,
+    showChatWidget,
     isKeyboardOpen,
     unreadCount,
     liveToast,

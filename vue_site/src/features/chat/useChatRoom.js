@@ -1,14 +1,17 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { generateUuid, normalizeApiError } from '../../shared/api/client'
 import { fetchChatMessages, sendChatMessage } from './api'
 
 const POLL_INTERVAL_MS = 5000
+const PAGE_LIMIT = 50
+const LOAD_MORE_SCROLL_THRESHOLD_PX = 60
 
 export function useChatRoom() {
   const route = useRoute()
   const roomId = computed(() => Number(route.params.roomId))
 
+  const messagesContainerRef = ref(null)
   const loading = ref(true)
   const loadingMore = ref(false)
   const sending = ref(false)
@@ -24,14 +27,29 @@ export function useChatRoom() {
   let unmounted = false
   let pendingIdempotencyKey = ''
 
+  function isNearBottom() {
+    const el = messagesContainerRef.value
+    if (!el) return true
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  }
+
+  async function scrollToBottom() {
+    await nextTick()
+    const el = messagesContainerRef.value
+    if (el) {
+      el.scrollTop = el.scrollHeight
+    }
+  }
+
   async function loadInitial(silent = false) {
     if (!roomId.value) return
+    const stickBottom = silent ? isNearBottom() : true
     if (!silent) {
       loading.value = true
       error.value = ''
     }
     try {
-      const data = await fetchChatMessages(roomId.value, { limit: 50 })
+      const data = await fetchChatMessages(roomId.value, { limit: PAGE_LIMIT })
       if (unmounted) return
       room.value = data?.room || null
       const incoming = Array.isArray(data?.items) ? data.items : []
@@ -40,11 +58,13 @@ export function useChatRoom() {
         const fresh = incoming.filter((m) => !seen.has(m.id))
         if (fresh.length) {
           messages.value = [...messages.value, ...fresh]
+          if (stickBottom) await scrollToBottom()
         }
       } else {
         messages.value = incoming
         hasMore.value = Boolean(data?.has_more)
         nextBeforeId.value = data?.next_before_id ?? null
+        await scrollToBottom()
       }
     } catch (err) {
       if (!silent) {
@@ -60,10 +80,13 @@ export function useChatRoom() {
   async function loadEarlier() {
     if (loadingMore.value || !hasMore.value || !nextBeforeId.value) return
     loadingMore.value = true
+    const el = messagesContainerRef.value
+    const prevScrollHeight = el ? el.scrollHeight : 0
+    const prevScrollTop = el ? el.scrollTop : 0
     try {
       const data = await fetchChatMessages(roomId.value, {
         before_id: nextBeforeId.value,
-        limit: 50
+        limit: PAGE_LIMIT
       })
       const older = Array.isArray(data?.items) ? data.items : []
       const seen = new Set(messages.value.map((m) => m.id))
@@ -71,10 +94,22 @@ export function useChatRoom() {
       messages.value = [...uniqueOlder, ...messages.value]
       hasMore.value = Boolean(data?.has_more)
       nextBeforeId.value = data?.next_before_id ?? null
+      await nextTick()
+      if (el) {
+        el.scrollTop = el.scrollHeight - prevScrollHeight + prevScrollTop
+      }
     } catch (err) {
       error.value = normalizeApiError(err).message
     } finally {
       loadingMore.value = false
+    }
+  }
+
+  function onMessagesScroll() {
+    const el = messagesContainerRef.value
+    if (!el || loading.value || loadingMore.value || !hasMore.value) return
+    if (el.scrollTop <= LOAD_MORE_SCROLL_THRESHOLD_PX) {
+      loadEarlier()
     }
   }
 
@@ -94,6 +129,7 @@ export function useChatRoom() {
       }
       draft.value = ''
       pendingIdempotencyKey = ''
+      await scrollToBottom()
     } catch (err) {
       sendError.value = normalizeApiError(err).message
     } finally {
@@ -130,6 +166,8 @@ export function useChatRoom() {
     draft.value = ''
     pendingIdempotencyKey = ''
     messages.value = []
+    hasMore.value = false
+    nextBeforeId.value = null
     loadInitial(false)
   })
 
@@ -144,6 +182,7 @@ export function useChatRoom() {
   })
 
   return {
+    messagesContainerRef,
     loading,
     loadingMore,
     sending,
@@ -155,6 +194,7 @@ export function useChatRoom() {
     draft,
     loadInitial,
     loadEarlier,
+    onMessagesScroll,
     submitMessage,
     formatTime
   }
