@@ -279,10 +279,18 @@ class PublicationRepository:
 
             cur.execute(
                 """
-                SELECT DISTINCT TRIM(name_of_place) AS val
-                FROM location
-                WHERE name_of_place IS NOT NULL
-                  AND TRIM(name_of_place) <> ''
+                SELECT DISTINCT TRIM(loc.name_of_place) AS val
+                FROM product p
+                LEFT JOIN LATERAL (
+                    SELECT name_of_place
+                    FROM location l
+                    WHERE l.user_id = p.user_id
+                    ORDER BY l.id DESC
+                    LIMIT 1
+                ) loc ON TRUE
+                WHERE p.available IS TRUE
+                  AND loc.name_of_place IS NOT NULL
+                  AND TRIM(loc.name_of_place) <> ''
                 UNION
                 SELECT DISTINCT TRIM(name_of_place) AS val
                 FROM location_loader

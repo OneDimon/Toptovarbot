@@ -112,7 +112,7 @@ def test_feed_markets_union_and_product_quantity_with_rating() -> None:
         app = create_app(DatabasePool(dsn))
         with TestClient(app, base_url="https://testserver") as client:
             csrf = _login(client, seller_id)
-            headers = {"X-CSRF-Token": csrf, "Origin": "https://testserver"}
+            headers = {"X-TT-CSRF": csrf, "Origin": "https://testserver"}
 
             # POS: publish product with quantity=150
             pub_resp = client.post(
