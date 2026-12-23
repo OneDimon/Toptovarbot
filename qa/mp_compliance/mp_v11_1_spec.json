@@ -1,0 +1,638 @@
+{
+  "name": "Coral Club МП v.11.1",
+  "date": "2012-07-01",
+  "sources": [
+    "docs/marketing_plan/MP_v11_1_part1_discount.jpg",
+    "docs/marketing_plan/MP_v11_1_part2_directors.jpg"
+  ],
+  "confidence": {
+    "part2": "высокая (лист 900x630 читается полностью)",
+    "part1": "средняя (лист 320x224, таблица и правила 1-5 прочитаны с увеличением, часть сносок не читается)"
+  },
+  "units": "баллы; перевод баллов в деньги/коины определяется компанией и в МП не задан",
+  "definitions": {
+    "ЛО": "личный объём — персональные покупки члена клуба за месяц, в баллах",
+    "СО": "сетевой объём — своё ЛО плюс ЛО всех членов нисходящей сети независимо от статуса, ранга и уровня",
+    "НСО": "накопительный СО — накопленный СО с момента вступления в клуб",
+    "ГО": "групповой объём — сумма ЛО членов клуба вашей сети (формулировка читается частично)",
+    "ЛГО": "личный групповой объём = ЛО + ГО; ЛГО нижестоящих директоров не входит в ЛГО вышестоящего директора",
+    "СОП": "суммарный объём поколений директоров — сумма ЛГО поколений директоров",
+    "СГО": "часть ЛГО свыше 600 баллов, но не выше 1200; максимум 600; если ЛГО <= 600, СГО = 0 (СГО = clamp(ЛГО,600,1200)-600)"
+  },
+  "statuses": {
+    "max_consumer_rank": "STAR_3",
+    "consumer": "Потребитель (1-3 звезды)",
+    "distributor": "Дистрибьютор (нужен для звания Директор)"
+  },
+  "ranks": {
+    "STAR_1": {
+      "title": "1 звезда",
+      "abbr": null,
+      "min_nso": null,
+      "min_lo_month": 20,
+      "discount_lo_pct": 5,
+      "discount_go_pct_range": null
+    },
+    "STAR_2": {
+      "title": "2 звезды",
+      "abbr": null,
+      "min_nso": 1000,
+      "min_lo_month": 20,
+      "discount_lo_pct": 10,
+      "discount_go_pct_range": [
+        5,
+        5
+      ]
+    },
+    "STAR_3": {
+      "title": "3 звезды",
+      "abbr": null,
+      "min_nso": 2000,
+      "min_lo_month": 40,
+      "discount_lo_pct": 15,
+      "discount_go_pct_range": [
+        5,
+        10
+      ]
+    },
+    "DIRECTOR": {
+      "title": "Бронзовый Директор",
+      "abbr": "Д",
+      "group": "junior",
+      "min_nso": 3000,
+      "min_lo_month": 70,
+      "min_lgo_month": 500,
+      "director_branches": 0,
+      "master_branches": 0,
+      "directors_in_generations": 0,
+      "directors_generation_depth": null,
+      "alt_directors": 0,
+      "alt_sop": 0,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 25,
+      "generation_bonus_pct": {},
+      "infinity_bonus_pct": 0,
+      "needs_president_interview": false
+    },
+    "SILVER_DIRECTOR": {
+      "title": "Серебряный Директор",
+      "abbr": "СД",
+      "group": "junior",
+      "min_nso": 3000,
+      "min_lo_month": 70,
+      "min_lgo_month": 500,
+      "director_branches": 1,
+      "master_branches": 0,
+      "directors_in_generations": 1,
+      "directors_generation_depth": null,
+      "alt_directors": 0,
+      "alt_sop": 0,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 25,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 9,
+          "sgo": 9
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        }
+      },
+      "infinity_bonus_pct": 0,
+      "needs_president_interview": false
+    },
+    "GOLD_DIRECTOR": {
+      "title": "Золотой Директор",
+      "abbr": "ЗД",
+      "group": "junior",
+      "min_nso": 3000,
+      "min_lo_month": 70,
+      "min_lgo_month": 500,
+      "director_branches": 2,
+      "master_branches": 0,
+      "directors_in_generations": 3,
+      "directors_generation_depth": null,
+      "alt_directors": 2,
+      "alt_sop": 2400,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 9,
+          "sgo": 9
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        }
+      },
+      "infinity_bonus_pct": 0,
+      "needs_president_interview": false
+    },
+    "EMERALD_DIRECTOR": {
+      "title": "Изумрудный Директор",
+      "abbr": "ИД",
+      "group": "junior",
+      "min_nso": 3000,
+      "min_lo_month": 70,
+      "min_lgo_month": 500,
+      "director_branches": 3,
+      "master_branches": 0,
+      "directors_in_generations": 6,
+      "directors_generation_depth": null,
+      "alt_directors": 4,
+      "alt_sop": 4800,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 9,
+          "sgo": 9
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        }
+      },
+      "infinity_bonus_pct": 0,
+      "needs_president_interview": false
+    },
+    "DIAMOND_DIRECTOR": {
+      "title": "Бриллиантовый Директор",
+      "abbr": "БД",
+      "group": "middle",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": 500,
+      "director_branches": 4,
+      "master_branches": 0,
+      "directors_in_generations": 12,
+      "directors_generation_depth": 5,
+      "alt_directors": 8,
+      "alt_sop": 9600,
+      "requires_half_rule_non_strongest_branches": true,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 9,
+          "sgo": 9
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        }
+      },
+      "infinity_bonus_pct": 1,
+      "needs_president_interview": false
+    },
+    "DIAMOND_PLUS": {
+      "title": "Бриллиантовый Директор +",
+      "abbr": "БД+",
+      "group": "middle",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": 500,
+      "director_branches": 4,
+      "master_branches": 0,
+      "directors_in_generations": 18,
+      "directors_generation_depth": 5,
+      "alt_directors": 12,
+      "alt_sop": 14400,
+      "requires_half_rule_non_strongest_branches": true,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 10,
+          "sgo": 10
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        }
+      },
+      "infinity_bonus_pct": 2,
+      "needs_president_interview": false
+    },
+    "BRONZE_MASTER": {
+      "title": "Бронзовый Мастер",
+      "abbr": "М",
+      "group": "middle",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": 500,
+      "director_branches": 5,
+      "master_branches": 0,
+      "directors_in_generations": 24,
+      "directors_generation_depth": 6,
+      "alt_directors": 16,
+      "alt_sop": 19200,
+      "requires_half_rule_non_strongest_branches": true,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 11,
+          "sgo": 11
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "6": {
+          "lgo": 4,
+          "sgo": 2
+        }
+      },
+      "infinity_bonus_pct": 3,
+      "needs_president_interview": false
+    },
+    "SILVER_MASTER": {
+      "title": "Серебряный Мастер",
+      "abbr": "МС",
+      "group": "senior",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": 500,
+      "director_branches": 5,
+      "master_branches": 1,
+      "directors_in_generations": 36,
+      "directors_generation_depth": 6,
+      "alt_directors": 24,
+      "alt_sop": 28800,
+      "requires_half_rule_non_strongest_branches": true,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 12,
+          "sgo": 12
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "6": {
+          "lgo": 4,
+          "sgo": 2
+        }
+      },
+      "infinity_bonus_pct": 4,
+      "needs_president_interview": true
+    },
+    "GOLD_MASTER": {
+      "title": "Золотой Мастер",
+      "abbr": "МЗ",
+      "group": "senior",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": 500,
+      "director_branches": 7,
+      "master_branches": 3,
+      "directors_in_generations": 0,
+      "directors_generation_depth": null,
+      "alt_directors": 0,
+      "alt_sop": 0,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 13,
+          "sgo": 13
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "6": {
+          "lgo": 4,
+          "sgo": 2
+        }
+      },
+      "infinity_bonus_pct": 5,
+      "needs_president_interview": true
+    },
+    "PLATINUM_MASTER": {
+      "title": "Платиновый Мастер",
+      "abbr": "МП",
+      "group": "senior",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": null,
+      "director_branches": 7,
+      "master_branches": 6,
+      "directors_in_generations": 0,
+      "directors_generation_depth": null,
+      "alt_directors": 0,
+      "alt_sop": 0,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 14,
+          "sgo": 14
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "6": {
+          "lgo": 4,
+          "sgo": 2
+        }
+      },
+      "infinity_bonus_pct": 6,
+      "needs_president_interview": true
+    },
+    "STAR_MASTER": {
+      "title": "Звёздный Мастер",
+      "abbr": "МЗв",
+      "group": "senior",
+      "min_nso": 3000,
+      "min_lo_month": 100,
+      "min_lgo_month": null,
+      "director_branches": 10,
+      "master_branches": 10,
+      "directors_in_generations": 0,
+      "directors_generation_depth": null,
+      "alt_directors": 0,
+      "alt_sop": 0,
+      "requires_half_rule_non_strongest_branches": false,
+      "bonus_lo_go": "20% / 5%-15%",
+      "discount_lo_pct": 20,
+      "discount_go_pct_range": [
+        5,
+        15
+      ],
+      "super_bonus_pct_of_sgo": 20,
+      "generation_bonus_pct": {
+        "1": {
+          "lgo": 15,
+          "sgo": 15
+        },
+        "2": {
+          "lgo": 7,
+          "sgo": 5
+        },
+        "3": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "4": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "5": {
+          "lgo": 5,
+          "sgo": 3
+        },
+        "6": {
+          "lgo": 4,
+          "sgo": 2
+        }
+      },
+      "infinity_bonus_pct": 7,
+      "needs_president_interview": true
+    }
+  },
+  "variables": {
+    "part1_rank_thresholds": {
+      "STAR_2": {
+        "nso": 1000,
+        "lo": 20
+      },
+      "STAR_3": {
+        "nso": 2000,
+        "lo": 40
+      },
+      "DIRECTOR": {
+        "nso": 3000,
+        "lo": 70,
+        "lgo": 500
+      }
+    },
+    "sgo_zone_bounds": [
+      600,
+      1200
+    ],
+    "sgo_max": 600,
+    "director_distributor_fee_cu": 30,
+    "inactivity_months_discount_loss": 12,
+    "inactivity_months_director_to_consumer": 12,
+    "rank_confirmation_months": 2,
+    "super_bonus_pct": {
+      "junior_first_two": 25,
+      "from_gold_director": 20
+    }
+  },
+  "rules": [
+    {
+      "id": "P1-1",
+      "text": "1 звезда: покупка дисконтной карты; клубные цены и накопительная скидка 5% с ЛО за собственные покупки."
+    },
+    {
+      "id": "P1-2",
+      "text": "2 и 3 звезды: НСО 1000/2000 и ЛО 20/40. Скидки с ГО = разница между скидками на ЛО потребителей. Пример: 3 звезды получает 5% с ЛО 2 звёзд и 10% с ЛО 1 звезды."
+    },
+    {
+      "id": "P1-3",
+      "text": "Для звания Директор необходимо перейти в статус Дистрибьютор, НСО 3000, ЛО 70, ЛГО 500 за месяц; за переход удерживается 30 у.е. из бонусов (читается частично)."
+    },
+    {
+      "id": "P1-4",
+      "text": "Потребители (1-3 звезды) используют накопленные скидки только на покупку продукции компании."
+    },
+    {
+      "id": "P1-5",
+      "text": "Дисконтная карта без срока действия; 12 месяцев без закупок -> на 13 месяц теряются все скидки (читается частично)."
+    },
+    {
+      "id": "P1-fn",
+      "text": "Начисление скидок производится с 1-го числа следующего месяца (сноска **, читается частично)."
+    },
+    {
+      "id": "P2-6",
+      "text": "Ранги директоров зависят от ЛО, ЛГО, количества директорских и мастерских ветвей, общего количества директоров в определённых поколениях."
+    },
+    {
+      "id": "P2-7",
+      "text": "Для дипломов и значков ранг нужно закрыть: 2 месяца подряд выполнять условия ранга только на закрытых директорах и мастерах, иначе ранг открытый."
+    },
+    {
+      "id": "P2-8",
+      "text": "Любой закрытый директор при появлении нового открытого директора в 1-м поколении освобождается от требования к ЛГО."
+    },
+    {
+      "id": "P2-9",
+      "text": "Дистрибьютор, не поддерживающий ранг директора 12 месяцев подряд, переводится в Потребители; при повторном переходе повторно удерживается 30 у.е. из бонусов."
+    },
+    {
+      "id": "P2-10",
+      "text": "Для открытия рангов Старшей группы (МС, МЗ, МП, МЗв) нужно собеседование у Президента (Вице-президента) компании."
+    },
+    {
+      "id": "P2-fn1",
+      "text": "* Директоров и СОП во всех ветвях, кроме сильной, должно быть не менее половины требуемого."
+    },
+    {
+      "id": "P2-fn2",
+      "text": "** Директорская ветвь с любым количеством мастеров считается одной мастерской ветвью."
+    },
+    {
+      "id": "P2-fn3",
+      "text": "*** Супербонус получают только директора, подтвердившие ранг в предыдущем месяце; требование не относится к Д и СД, открывшим ранг впервые (на листе «Д и ЛД» — по смыслу СД)."
+    },
+    {
+      "id": "P2-fn4",
+      "text": "**** Бонус бесконечности уменьшается на бонус бесконечности нижестоящих директоров; в сети равных по рангу он равен нулю."
+    }
+  ],
+  "open_questions": [
+    "Глубина поколений для СД/ЗД/ИД на листе не указана (в коде 1/2/3).",
+    "Чему равен 'закрытый' директор и как он учитывается в счёте директоров.",
+    "Основа бонуса бесконечности (ЛГО или иная).",
+    "Часть 1: сноски **, формулировка ГО, условия 30 у.е. читаются с трудом — нужен лист в большем разрешении."
+  ]
+}

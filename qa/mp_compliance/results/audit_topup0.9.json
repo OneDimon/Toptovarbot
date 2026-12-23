@@ -1,0 +1,265 @@
+[
+ {
+  "month": 1,
+  "users": 1976,
+  "total_lo": 30000,
+  "total_bonus": "3000.00",
+  "payout_pct": 10.0,
+  "rank_above_earned": 0,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "3000.00",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 0,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 2,
+  "users": 7955,
+  "total_lo": 107075,
+  "total_bonus": "26324.80",
+  "payout_pct": 24.585384076581835,
+  "rank_above_earned": 0,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "26324.80",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 0,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 3,
+  "users": 14561,
+  "total_lo": 210400,
+  "total_bonus": "67231.90",
+  "payout_pct": 31.954325095057033,
+  "rank_above_earned": 0,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "67231.90",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 0,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 4,
+  "users": 19362,
+  "total_lo": 288130,
+  "total_bonus": "106427.60",
+  "payout_pct": 36.937354666296464,
+  "rank_above_earned": 185,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "106427.60",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 185,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 5,
+  "users": 20624,
+  "total_lo": 304845,
+  "total_bonus": "97009.90",
+  "payout_pct": 31.822696780330986,
+  "rank_above_earned": 818,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "97009.90",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 818,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 6,
+  "users": 23230,
+  "total_lo": 322975,
+  "total_bonus": "117125.25",
+  "payout_pct": 36.26449415589442,
+  "rank_above_earned": 2049,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {
+   "SILVER_MASTER": 1
+  },
+  "mp_condition_violations_for_new_rank": {
+   "SILVER_DIRECTOR: ЛГО ниже порога ранга": 1
+  },
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "117125.25",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 2049,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 7,
+  "users": 27432,
+  "total_lo": 383330,
+  "total_bonus": "143562.25",
+  "payout_pct": 37.4513474030209,
+  "rank_above_earned": 3106,
+  "rank_above_earned_and_paid": 1,
+  "senior_group_active": {},
+  "mp_condition_violations_for_new_rank": {
+   "SILVER_DIRECTOR: ветвей директоров меньше": 1
+  },
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "143562.25",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 3106,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 8,
+  "users": 31330,
+  "total_lo": 380190,
+  "total_bonus": "142794.10",
+  "payout_pct": 37.55861542912754,
+  "rank_above_earned": 4885,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {
+   "SILVER_MASTER": 1
+  },
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "142794.10",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 4885,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 9,
+  "users": 39436,
+  "total_lo": 583695,
+  "total_bonus": "223627.60",
+  "payout_pct": 38.31240630808899,
+  "rank_above_earned": 3850,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {
+   "SILVER_MASTER": 1
+  },
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "223627.60",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 3850,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 10,
+  "users": 43291,
+  "total_lo": 665910,
+  "total_bonus": "277557.60",
+  "payout_pct": 41.680947875839074,
+  "rank_above_earned": 4194,
+  "rank_above_earned_and_paid": 1,
+  "senior_group_active": {
+   "SILVER_MASTER": 2
+  },
+  "mp_condition_violations_for_new_rank": {
+   "SILVER_DIRECTOR: ветвей директоров меньше": 1
+  },
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "277557.60",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 4194,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 11,
+  "users": 50668,
+  "total_lo": 658265,
+  "total_bonus": "265312.65",
+  "payout_pct": 40.30483923647771,
+  "rank_above_earned": 7403,
+  "rank_above_earned_and_paid": 0,
+  "senior_group_active": {
+   "GOLD_MASTER": 1,
+   "SILVER_MASTER": 1
+  },
+  "mp_condition_violations_for_new_rank": {},
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "265312.65",
+  "lock_extra_bonus": "0.00",
+  "lock_extra_pct_of_bonus": 0.0,
+  "whatif_rank_changes": 7403,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 12,
+  "users": 58670,
+  "total_lo": 608860,
+  "total_bonus": "234697.40",
+  "payout_pct": 38.547022303977926,
+  "rank_above_earned": 12518,
+  "rank_above_earned_and_paid": 2,
+  "senior_group_active": {
+   "SILVER_MASTER": 2
+  },
+  "mp_condition_violations_for_new_rank": {
+   "EMERALD_DIRECTOR: ветвей директоров меньше": 1,
+   "SILVER_DIRECTOR: ветвей директоров меньше": 1
+  },
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "234727.40",
+  "lock_extra_bonus": "-30.00",
+  "lock_extra_pct_of_bonus": -0.012782416848248,
+  "whatif_rank_changes": 12518,
+  "cap_overshoot": "не сработал"
+ },
+ {
+  "month": 13,
+  "users": 58670,
+  "total_lo": 631050,
+  "total_bonus": "234440.05",
+  "payout_pct": 37.15078836859203,
+  "rank_above_earned": 13353,
+  "rank_above_earned_and_paid": 3,
+  "senior_group_active": {
+   "SILVER_MASTER": 2
+  },
+  "mp_condition_violations_for_new_rank": {
+   "SILVER_MASTER: мастерских ветвей меньше": 1,
+   "EMERALD_DIRECTOR: ветвей директоров меньше": 1,
+   "GOLD_DIRECTOR: ветвей директоров меньше": 1,
+   "SILVER_DIRECTOR: ЛГО ниже порога ранга": 1
+  },
+  "assistant_lo_1_19_users": 0,
+  "assistant_lo_1_19_points": 0,
+  "whatif_no_lock_total_bonus": "234470.05",
+  "lock_extra_bonus": "-30.00",
+  "lock_extra_pct_of_bonus": -0.012796448388404626,
+  "whatif_rank_changes": 13353,
+  "cap_overshoot": "не сработал"
+ }
+]
