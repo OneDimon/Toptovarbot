@@ -12,6 +12,7 @@ from uuid import UUID
 from psycopg import Connection
 
 from core.errors import CoreError
+from core.embeddings.jobs import enqueue_product_embed
 from core.publication.repository import PublicationRepository
 from core.publication.schemas import (
     OutboxClaimResponse,
@@ -19,6 +20,7 @@ from core.publication.schemas import (
     OutboxResultRequest,
     OutboxResultResponse,
     ProductDTO,
+    ProductAvailabilityRequest,
     ProductFeedItemDTO,
     ProductFeedResponse,
     ProductListResponse,
@@ -152,6 +154,7 @@ def publish_product(
     payload: PublishProductRequest,
     idempotency_key: str,
     repo: PublicationRepository | None = None,
+    reuse_duplicate: bool = False,
 ) -> PublishProductResponse:
     if not idempotency_key or not idempotency_key.strip():
         raise CoreError(
@@ -164,6 +167,7 @@ def publish_product(
     request_hash = _hash_request(user_id, payload)
 
     with conn.transaction():
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (user_id,))
         existing = repository.get_idempotency(conn, idempotency_key)
         if existing is not None:
             if existing["request_hash"] != request_hash:
@@ -177,6 +181,19 @@ def publish_product(
             return PublishProductResponse.model_validate(cached)
 
         validated_photo = _validate_product_photo(conn, user_id, payload.photo)
+
+        duplicate = repository.find_duplicate(conn, user_id, payload, validated_photo)
+        if duplicate is not None:
+            if reuse_duplicate:
+                product = repository.get_product(conn, duplicate["id"])
+                if product is not None and product["outbox_event_id"] is not None:
+                    return PublishProductResponse(
+                        product=ProductDTO.model_validate(product),
+                        outbox_event_id=product["outbox_event_id"],
+                        idempotent_replay=True,
+                    )
+            raise CoreError("product_duplicate", "Товар уже опубликован", 409,
+                            {"product_id": duplicate["id"], "name": duplicate["name"]})
 
         sub_row = repository.get_user_subscription(conn, user_id)
         if not _has_active_subscription(sub_row):
@@ -222,6 +239,7 @@ def publish_product(
             },
         )
         product_row = repository.set_product_outbox(conn, product_row["id"], outbox_id)
+        enqueue_product_embed(conn, int(product_row["id"]))
 
         response = PublishProductResponse(
             product=ProductDTO.model_validate(product_row),
@@ -262,11 +280,62 @@ def list_user_products(
     *,
     user_id: int,
     limit: int = 50,
+    q: str = "",
     repo: PublicationRepository | None = None,
 ) -> ProductListResponse:
     repository = repo or PublicationRepository()
-    rows = repository.list_user_products(conn, user_id, limit=limit)
+    rows = repository.list_user_products(conn, user_id, limit=limit, q=q)
     return ProductListResponse(items=[ProductDTO.model_validate(r) for r in rows])
+
+
+def update_product_availability(
+    conn: Connection, *, product_id: int, user_id: int,
+    payload: ProductAvailabilityRequest, idempotency_key: str,
+    repo: PublicationRepository | None = None,
+) -> ProductDTO:
+    if not idempotency_key or not idempotency_key.strip():
+        raise CoreError("missing_idempotency_key", "Idempotency-Key header is required", 400)
+    repository = repo or PublicationRepository()
+    request_hash = hashlib.sha256(json.dumps({
+        "operation": "update_product_availability", "product_id": product_id,
+        "user_id": user_id, **payload.model_dump(),
+    }, sort_keys=True).encode()).hexdigest()
+    with conn.transaction():
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+            (f"product-availability:{idempotency_key}",),
+        )
+        existing = repository.get_idempotency(conn, idempotency_key)
+        if existing is not None:
+            if existing["request_hash"] != request_hash or existing["operation"] != "update_product_availability":
+                raise CoreError("idempotency_conflict", "Idempotency-Key already used with different payload", 409)
+            return ProductDTO.model_validate(existing["response_body"])
+        product = repository.lock_product(conn, product_id)
+        if product is None:
+            raise CoreError("product_not_found", "Product not found", 404, {"product_id": product_id})
+        if product["user_id"] != user_id:
+            raise CoreError("forbidden", "Это товар другого продавца", 403)
+        changed = (product["available"] != payload.available or
+                   (payload.price is not None and product["price"] != payload.price) or
+                   (payload.quantity is not None and product["quantity"] != payload.quantity))
+        if changed or payload.republish:
+            product = repository.update_availability(conn, product_id, payload.available,
+                                                     payload.price, payload.quantity, payload.republish)
+            if payload.republish:
+                event_id = repository.insert_outbox(conn, event_type="product.published",
+                    aggregate_type="product", aggregate_id=str(product_id), payload={
+                        "product_id": product_id, "user_id": user_id,
+                        **{k: product[k] for k in ("name", "description", "category", "category_two", "category_three", "price", "quantity", "photo")},
+                        "date_publication": str(product["date_publication"]),
+                    })
+                product = repository.set_product_outbox(conn, product_id, event_id)
+            from core.survey.repository import invalidate_product_response_cache
+            invalidate_product_response_cache(conn, product)
+            enqueue_product_embed(conn, int(product_id))
+        result = ProductDTO.model_validate(product)
+        repository.save_idempotency(conn, idempotency_key, "update_product_availability",
+                                    request_hash, 200, result.model_dump(mode="json"))
+        return result
 
 
 def list_product_feed(

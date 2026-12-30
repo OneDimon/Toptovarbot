@@ -2,9 +2,11 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
 import { lastSyncTick } from '../notifications/notificationsStore'
+import { formatScheduledMsk } from './surveySchedule'
 
 const SURVEY_STATUS_LABELS = {
   active: 'Активен',
+  queued: 'В очереди',
   closed: 'Завершён',
   cancelled: 'Отменён',
   draft: 'Черновик'
@@ -46,6 +48,14 @@ export function formatDate(iso) {
     hour: '2-digit',
     minute: '2-digit'
   })
+}
+
+export function formatExpectedOn(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
+  const date = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return ''
+  const [year, month, day] = value.split('-')
+  return `${day}.${month}.${year}`
 }
 
 export function sellerTitle(item) {
@@ -160,6 +170,8 @@ export function useSurveyResults() {
     responseTypeLabel,
     formatPrice,
     formatDate,
+    formatExpectedOn,
+    formatScheduledMsk,
     sellerTitle,
     sellerLocation,
     cardPrice,

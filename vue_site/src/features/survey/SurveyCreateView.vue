@@ -7,7 +7,10 @@
       </span>
       <h1>Онлайн-опрос продавцов</h1>
       <p class="survey-create__live-note">
-        Запрос мгновенно уходит активным продавцам выбранной категории — ответы по наличию и актуальной цене приходят онлайн в реальном времени.
+        В часы опросов запрос уходит продавцам в реальном времени. Вне этих часов рассылка начнётся при следующем открытии окна.
+      </p>
+      <p v-if="surveyWindow && !surveyWindow.open" class="survey-create__closed-warning" role="alert">
+        Сейчас онлайн-опросы не работают. Запрос уйдёт с началом рабочего дня в {{ surveyWindow.start_time }} МСК.
       </p>
     </div>
     <form class="survey-create__form" @submit.prevent="sendSurvey('active')">
@@ -33,11 +36,14 @@
       <div class="survey-create__actions">
         <button type="submit" :disabled="submitting">{{ submitting ? 'Отправляем запрос…' : 'Отправить онлайн-опрос сейчас' }}</button>
         <button type="button" :disabled="submitting" @click="sendSurvey('draft')">Сохранить черновик</button>
-        <button v-if="createdSurvey && ['draft', 'active'].includes(createdSurvey.status)" type="button"
+        <button v-if="createdSurvey && ['draft', 'active', 'queued'].includes(createdSurvey.status)" type="button"
           :disabled="submitting" @click="cancelDraft">Отменить опрос</button>
       </div>
       <p v-if="createdSurvey" role="status">
         {{ statusLabels[createdSurvey.status] || createdSurvey.status }} №{{ createdSurvey.id }}.
+        <span v-if="createdSurvey.status === 'queued' && formatScheduledMsk(createdSurvey.scheduled_at)">
+          Рассылка запланирована на {{ formatScheduledMsk(createdSurvey.scheduled_at) }} МСК.
+        </span>
         <router-link :to="`/surveys/${createdSurvey.id}/results`">Результаты</router-link>
       </p>
     </form>
@@ -61,7 +67,9 @@ const {
   submitting,
   error,
   createdSurvey,
+  surveyWindow,
   statusLabels,
+  formatScheduledMsk,
   clearPhoto,
   pickPhotoFile,
   sendSurvey,

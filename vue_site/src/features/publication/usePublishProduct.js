@@ -33,9 +33,13 @@ export function usePublishProduct() {
   const isBusy = computed(() => submitting.value || polling.value);
   const errorMessage = ref("");
   const publishedProduct = ref(null);
+  const duplicateProduct = ref(null);
+  const activation = reactive({ price: "", quantity: "" });
+  const activating = ref(false);
 
   let pollTimer = null;
   let draftIdempotencyKey = "";
+  const activationKeys = new Map();
   let unmounted = false;
 
   function statusLabel(status) {
@@ -78,6 +82,7 @@ export function usePublishProduct() {
   }
 
   function resetForm() {
+    duplicateProduct.value = null;
     form.name = "";
     form.description = "";
     form.price = "";
@@ -151,6 +156,7 @@ export function usePublishProduct() {
   async function submitForm() {
     if (submitting.value || polling.value) return;
     errorMessage.value = "";
+    duplicateProduct.value = null;
     photoError.value = "";
     if (!selectedCategory.value?.category_one) {
       errorMessage.value = "Выберите категорию из списка.";
@@ -216,9 +222,53 @@ export function usePublishProduct() {
         }
       }
     } catch (err) {
-      errorMessage.value = normalizeApiError(err).message;
+      const normalized = normalizeApiError(err);
+      if (normalized.status === 409 && normalized.code === "product_duplicate" && normalized.details?.product_id) {
+        duplicateProduct.value = normalized.details;
+        activation.price = form.price;
+        activation.quantity = form.quantity;
+      } else {
+        errorMessage.value = normalized.message;
+      }
     } finally {
       submitting.value = false;
+    }
+  }
+
+  function editNewProduct() {
+    duplicateProduct.value = null;
+    resetIdempotencyKey();
+  }
+
+  async function activateOldProduct() {
+    if (!duplicateProduct.value || activating.value) return;
+    const price = Number(activation.price);
+    const quantityText = String(activation.quantity ?? "").trim();
+    const quantity = quantityText === "" ? null : Number(quantityText);
+    if (!Number.isInteger(price) || price < 0 || (quantity !== null && (!Number.isInteger(quantity) || quantity < 0))) {
+      errorMessage.value = "Укажите цену и количество целыми неотрицательными числами.";
+      return;
+    }
+    activating.value = true;
+    errorMessage.value = "";
+    const productId = duplicateProduct.value.product_id;
+    const payload = { available: true, price, quantity, republish: true };
+    const signature = JSON.stringify([productId, payload]);
+    if (!activationKeys.has(signature)) activationKeys.set(signature, generateUuid());
+    try {
+      const { data } = await apiClient.patch(`/api/v1/products/${productId}/availability`, payload,
+        { headers: { "Idempotency-Key": activationKeys.get(signature) } });
+      activationKeys.delete(signature);
+      publishedProduct.value = data;
+      duplicateProduct.value = null;
+      if (data.publication_status === "queued" || data.publication_status === "saved") {
+        polling.value = true;
+        pollProductStatus(data.id, 0);
+      } else if (data.publication_status === "published") resetForm();
+    } catch (err) {
+      errorMessage.value = normalizeApiError(err).message;
+    } finally {
+      activating.value = false;
     }
   }
 
@@ -235,6 +285,11 @@ export function usePublishProduct() {
     isBusy,
     errorMessage,
     publishedProduct,
+    duplicateProduct,
+    activation,
+    activating,
+    editNewProduct,
+    activateOldProduct,
     statusLabel,
     formatDeliveryError,
     recheckStatus,

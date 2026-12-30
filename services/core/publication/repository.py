@@ -159,8 +159,46 @@ class PublicationRepository:
             )
             return cur.fetchone()
 
+    def lock_product(self, conn: Connection, product_id: int) -> dict[str, Any] | None:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, user_id, name, description, category, category_two, category_three, price, quantity, photo, date_publication, available, publication_status, delivery_error, outbox_event_id, published_at FROM product WHERE id = %s FOR UPDATE", (product_id,))
+            return cur.fetchone()
+
+    def find_duplicate(self, conn: Connection, user_id: int, payload: Any, photo: str) -> dict[str, Any] | None:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT p.id, p.name FROM product p
+                LEFT JOIN core_media old_media ON p.photo = '/api/v1/products/photos/' || old_media.id::text
+                LEFT JOIN core_media new_media ON %s = '/api/v1/products/photos/' || new_media.id::text
+                WHERE p.user_id = %s
+                  AND lower(btrim(p.name) COLLATE "und-x-icu") = lower(btrim(%s) COLLATE "und-x-icu")
+                  AND p.category = %s AND p.category_two = %s AND p.category_three = %s
+                  AND btrim(p.description) = btrim(%s) AND p.price = %s
+                  AND p.quantity IS NOT DISTINCT FROM %s
+                  AND (p.photo = %s OR (old_media.sha256 IS NOT NULL AND old_media.sha256 = new_media.sha256))
+                ORDER BY p.id DESC LIMIT 1
+            """, (photo, user_id, payload.name, payload.category, payload.category_two, payload.category_three,
+                  payload.description, payload.price, payload.quantity, photo))
+            return cur.fetchone()
+
+    def update_availability(self, conn: Connection, product_id: int, available: bool, price: int | None, quantity: int | None, republish: bool) -> dict[str, Any]:
+        with conn.cursor() as cur:
+            cur.execute("""
+                UPDATE product SET available = %s, price = COALESCE(%s, price),
+                    quantity = COALESCE(%s, quantity),
+                    date_publication = CASE WHEN %s THEN CURRENT_DATE ELSE date_publication END,
+                    publication_status = CASE WHEN %s THEN 'queued' ELSE publication_status END,
+                    delivery_error = CASE WHEN %s THEN NULL ELSE delivery_error END,
+                    published_at = CASE WHEN %s THEN NULL ELSE published_at END
+                WHERE id = %s
+                RETURNING id, user_id, name, description, category, category_two, category_three,
+                    price, quantity, photo, date_publication, available, publication_status,
+                    delivery_error, outbox_event_id, published_at
+            """, (available, price, quantity, republish, republish, republish, republish, product_id))
+            return cur.fetchone()
+
     def list_user_products(
-        self, conn: Connection, user_id: int, limit: int = 50
+        self, conn: Connection, user_id: int, limit: int = 50, q: str = ""
     ) -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
@@ -169,11 +207,11 @@ class PublicationRepository:
                        price, quantity, photo, date_publication, available, publication_status,
                        delivery_error, outbox_event_id, published_at
                 FROM product
-                WHERE user_id = %s
+                WHERE user_id = %s AND name ILIKE %s
                 ORDER BY id DESC
                 LIMIT %s
                 """,
-                (user_id, limit),
+                (user_id, f"%{q.strip()}%", limit),
             )
             return list(cur.fetchall())
 

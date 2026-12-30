@@ -15,6 +15,12 @@
       <button type="button" :class="{ active: tab === 'tree' }" @click="tab = 'tree'">
         Реферальное дерево
       </button>
+      <button type="button" :class="{ active: tab === 'survey' }" @click="tab = 'survey'">
+        Настройки опросов
+      </button>
+      <button type="button" :class="{ active: tab === 'vector' }" @click="tab = 'vector'">
+        Поиск опроса
+      </button>
     </div>
 
     <p v-if="forbidden" class="error" role="alert">Доступ только для администраторов.</p>
@@ -44,6 +50,10 @@
 
       <AdminReferralTreeTab v-else-if="tab === 'tree'" />
 
+      <AdminSurveySettingsTab v-else-if="tab === 'survey'" />
+
+      <AdminVectorSearchSettingsTab v-else-if="tab === 'vector'" />
+
       <template v-else>
         <form class="admin-panel__grant" @submit.prevent="grantAdmin">
           <FormField label="Telegram ID пользователя" required>
@@ -67,6 +77,8 @@ import FormField from '../../shared/ui/FormField.vue'
 import LoadingState from '../../shared/ui/LoadingState.vue'
 import AdminActivityLogTab from './AdminActivityLogTab.vue'
 import AdminReferralTreeTab from './AdminReferralTreeTab.vue'
+import AdminSurveySettingsTab from './AdminSurveySettingsTab.vue'
+import AdminVectorSearchSettingsTab from './AdminVectorSearchSettingsTab.vue'
 import { useAdminPanel } from './useAdminPanel'
 
 const {

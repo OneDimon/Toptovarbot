@@ -1,4 +1,10 @@
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - survey-redis:/data
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -22,6 +28,7 @@ services:
       - .env.example
     environment:
       PYTHONPATH: /app/services
+      CORE_SURVEY_REDIS_URL: redis://redis:6379/0
     command: >
       sh -c "pip install -q -r services/core/requirements.txt &&
              python -m core.devtools.bootstrap_stand --dsn $$CORE_DATABASE_URL &&
@@ -80,3 +87,6 @@ services:
              python tgbot/main.py"
     depends_on:
       - core
+
+volumes:
+  survey-redis:

@@ -10,6 +10,7 @@ from core.auth.security import SessionUser, get_current_session, require_csrf_an
 from core.auth.service import require_service_token
 from core.errors import CoreError
 from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
+from core.survey import dispatch_queue
 from core.survey.operations import (
     cancel_survey,
     create_survey,
@@ -17,6 +18,7 @@ from core.survey.operations import (
     get_seller_pending_count,
     get_seller_requests,
     get_survey_results,
+    get_survey_window,
     process_survey_outbox,
     respond_to_assignment,
 )
@@ -31,6 +33,7 @@ from core.survey.schemas import (
     SellerResponseOut,
     SurveyResponse,
     SurveyResultsResponse,
+    SurveyWindowResponse,
 )
 from core.users.roles import require_ready_role
 
@@ -141,7 +144,21 @@ def public_create_survey(
         if not owned:
             raise CoreError("invalid_photo", "Фото не найдено или не принадлежит пользователю", status_code=422)
         payload = payload.model_copy(update={"photo_url": SURVEY_PHOTO_PREFIX + str(media_id)})
-        return create_survey(conn, buyer_id=session.user_id, payload=payload)
+        survey = create_survey(conn, buyer_id=session.user_id, payload=payload)
+    if survey.status == "queued" and survey.scheduled_at is not None:
+        dispatch_queue.enqueue(survey.id, survey.scheduled_at)
+    return survey
+
+
+@public_router.get("/window", response_model=SurveyWindowResponse)
+def public_survey_window(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> SurveyWindowResponse:
+    db_pool = request.app.state.db_pool
+    with db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "buyer")
+        return get_survey_window(conn)
 
 
 @public_router.get("/my", response_model=BuyerSurveyHistoryResponse)
@@ -177,7 +194,10 @@ def public_cancel_survey(
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "buyer")
-        return cancel_survey(conn, survey_id=survey_id, buyer_id=session.user_id)
+        survey = cancel_survey(conn, survey_id=survey_id, buyer_id=session.user_id)
+    if survey.scheduled_at is not None:
+        dispatch_queue.remove([survey.id])
+    return survey
 
 
 @public_router.get("/seller/requests/count", response_model=SellerRequestsCountResponse)
@@ -279,7 +299,10 @@ def internal_create_survey(
             payload = payload.model_copy(update={"photo_url": SURVEY_PHOTO_PREFIX + str(media_id)})
         elif not (_is_safe_img_path(photo_url) or _is_safe_http_url(photo_url)):
             raise CoreError("invalid_photo", "Некорректная ссылка на фото товара", status_code=422)
-        return create_survey(conn, buyer_id=payload.buyer_id, payload=payload)
+        survey = create_survey(conn, buyer_id=payload.buyer_id, payload=payload, send_queue_notice=False)
+    if survey.status == "queued" and survey.scheduled_at is not None:
+        dispatch_queue.enqueue(survey.id, survey.scheduled_at)
+    return survey
 
 
 @internal_router.post("/{survey_id}/cancel", response_model=SurveyResponse)
@@ -290,7 +313,10 @@ def internal_cancel_survey(
 ) -> SurveyResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        return cancel_survey(conn, survey_id=survey_id, buyer_id=buyer_id)
+        survey = cancel_survey(conn, survey_id=survey_id, buyer_id=buyer_id)
+    if survey.scheduled_at is not None:
+        dispatch_queue.remove([survey.id])
+    return survey
 
 
 @internal_router.get("/seller/{seller_id}/requests", response_model=list[SellerAssignmentItem])
@@ -329,4 +355,6 @@ def internal_respond_assignment(
 def internal_process_outbox(request: Request) -> OutboxProcessResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
-        return process_survey_outbox(conn)
+        response, finished_ids = process_survey_outbox(conn)
+    dispatch_queue.remove(finished_ids)
+    return response

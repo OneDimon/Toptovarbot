@@ -92,6 +92,16 @@ class Photo (StepsBase):
                 "Вы уже публиковали свой товар сегодня! Оплатите подписку или приходите завтра.",
             )
             return False
+        duplicate = (
+            resp.status_code == 409 and resp.json().get("error", {}).get("code") == "product_duplicate"
+        ) or (resp.status_code == 200 and resp.json().get("idempotent_replay"))
+        if duplicate:
+            await self.message_answer(
+                call,
+                "Такая карточка уже есть в вашем прайс-листе. Откройте её в Mini App для повторной публикации "
+                "или измените параметры нового товара.",
+            )
+            return False
         resp.raise_for_status()
         return True
               

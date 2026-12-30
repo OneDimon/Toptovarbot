@@ -102,6 +102,9 @@
   color: #166534;
 }
 
+.survey-results__status--queued { background: #dbeafe; color: #1d4ed8; }
+.survey-results__schedule { margin: 0; color: #1d4ed8; font-size: 13px; font-weight: 600; }
+
 .survey-results__status--closed {
   background: #e2e8f0;
   color: #334155;

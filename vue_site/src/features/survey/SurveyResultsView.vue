@@ -23,6 +23,9 @@
             </span>
           </div>
           <p v-if="results.survey.category_name" class="survey-results__category">{{ results.survey.category_name }}</p>
+          <p v-if="results.survey.status === 'queued' && formatScheduledMsk(results.survey.scheduled_at)" class="survey-results__schedule">
+            Рассылка {{ formatScheduledMsk(results.survey.scheduled_at) }} МСК
+          </p>
           <p class="survey-results__progress">
             Ответов: {{ results.answered_count }} из {{ results.total_assignments }}
           </p>
@@ -32,7 +35,8 @@
       <p v-if="error" class="survey-results__error" role="alert">{{ error }}</p>
 
       <div v-if="!results.responses?.length" class="survey-results__empty">
-        <p>Ответов продавцов пока нет. Новые ответы появятся здесь автоматически.</p>
+        <p v-if="results.survey.status === 'queued'">Опрос ожидает рассылки продавцам.</p>
+        <p v-else>Ответов продавцов пока нет. Новые ответы появятся здесь автоматически.</p>
       </div>
 
       <div v-else class="results-grid">
@@ -68,7 +72,10 @@
             <p v-if="r.response_type === 'in_stock' && r.quantity != null" class="result-card__stock">
               В наличии: {{ r.quantity }} шт.
             </p>
-            <p v-if="r.response_type === 'waiting' && r.wait_days != null" class="result-card__waiting">
+            <p v-if="formatExpectedOn(r.expected_on)" class="result-card__waiting">
+              Ожидается {{ formatExpectedOn(r.expected_on) }}
+            </p>
+            <p v-else-if="r.response_type === 'waiting' && r.wait_days != null" class="result-card__waiting">
               Поставка через {{ r.wait_days }} дн.
             </p>
             <ul v-if="r.response_type === 'similar' && r.analogs?.length" class="result-card__analogs">
@@ -101,6 +108,8 @@ const {
   responseTypeLabel,
   formatPrice,
   formatDate,
+  formatExpectedOn,
+  formatScheduledMsk,
   sellerTitle,
   sellerLocation,
   cardPrice,

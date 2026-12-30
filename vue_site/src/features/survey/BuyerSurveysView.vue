@@ -12,6 +12,7 @@
         <select id="buyer-surveys-status" v-model="statusFilter" class="buyer-surveys__select">
           <option value="all">Все</option>
           <option value="active">Активные</option>
+          <option value="queued">В очереди</option>
           <option value="draft">Черновики</option>
           <option value="cancelled">Отменённые</option>
         </select>
@@ -53,6 +54,9 @@
         <div class="survey-card__body">
           <h2 class="survey-card__title">{{ item.product_name }}</h2>
           <p v-if="item.category_name" class="survey-card__category">{{ item.category_name }}</p>
+          <p v-if="item.status === 'queued' && formatScheduledMsk(item.scheduled_at)" class="survey-card__schedule">
+            Рассылка {{ formatScheduledMsk(item.scheduled_at) }} МСК
+          </p>
           <p class="survey-card__progress">
             Ответов: {{ item.answered_count }} из {{ item.assigned_sellers_count }}
           </p>
@@ -61,7 +65,7 @@
         <div class="survey-card__actions">
           <router-link :to="`/surveys/${item.id}/results`" class="survey-card__results">Результаты</router-link>
           <button
-            v-if="['active', 'draft'].includes(item.status) && !item.is_expired"
+            v-if="['active', 'draft', 'queued'].includes(item.status) && !item.is_expired"
             type="button"
             class="survey-card__cancel"
             :disabled="busyId === item.id"
@@ -95,7 +99,8 @@ const {
   loadSurveys,
   cancelSurvey,
   statusLabel,
-  formatDate
+  formatDate,
+  formatScheduledMsk
 } = useBuyerSurveys()
 
 defineExpose({

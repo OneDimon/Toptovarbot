@@ -47,18 +47,30 @@ class CategoriesProductDatabase(base.BaseDatabase):
     async def get_all_categories() -> list:
         query = """SELECT * FROM categories_product"""
         return await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query)
+
+    @staticmethod
+    async def get_category_id(category_one: str, category_two: str, category_three: str) -> int | None:
+        query = """
+            SELECT id FROM categories_product
+            WHERE category_one = %s AND category_two = %s AND category_three = %s
+            ORDER BY id LIMIT 1
+        """
+        rows = await CategoriesProductDatabase.query_database(
+            CategoriesProductDatabase(), query, (category_one, category_two, category_three)
+        )
+        return int(rows[0][0]) if rows else None
     
     @staticmethod
     async def get_user_id_from_categories(category_one: str, category_two: str, category_three: str) -> list:
-        query = "SELECT DISTINCT user_id FROM product WHERE category_three = %s"
+        query = "SELECT DISTINCT user_id FROM product WHERE category_three = %s AND available IS NOT FALSE"
         sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_three,))
         if sellers_id:
             return sellers_id
-        query = "SELECT DISTINCT user_id FROM product WHERE category = %s"
+        query = "SELECT DISTINCT user_id FROM product WHERE category = %s AND available IS NOT FALSE"
         sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_two,))
         if sellers_id:
             return sellers_id
-        query = "SELECT DISTINCT user_id FROM product WHERE category = %s"
+        query = "SELECT DISTINCT user_id FROM product WHERE category = %s AND available IS NOT FALSE"
         sellers_id = await CategoriesProductDatabase.query_database(CategoriesProductDatabase(), query, (category_one,))
         return sellers_id
 

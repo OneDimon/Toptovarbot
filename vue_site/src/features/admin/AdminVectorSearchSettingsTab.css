@@ -1,0 +1,6 @@
+.admin-vector-search-settings { display: grid; gap: 8px; }
+.admin-vector-search-settings h2, .admin-vector-search-settings p { margin: 0; }
+.admin-vector-search-settings form { display: grid; gap: 8px; max-width: 360px; }
+.admin-vector-search-settings input { min-width: 0; width: 100%; box-sizing: border-box; padding: 8px; }
+.admin-vector-search-settings .error { color: #b91c1c; }
+.admin-vector-search-settings .ok { color: #065f46; }

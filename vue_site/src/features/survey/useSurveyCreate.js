@@ -1,5 +1,6 @@
-import { onBeforeUnmount, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
+import { formatScheduledMsk } from './surveySchedule'
 
 export function useSurveyCreate() {
   const category = ref(null)
@@ -11,7 +12,8 @@ export function useSurveyCreate() {
   const submitting = ref(false)
   const error = ref('')
   const createdSurvey = ref(null)
-  const statusLabels = { draft: 'Черновик', active: 'Опрос отправлен', cancelled: 'Опрос отменён' }
+  const surveyWindow = ref(null)
+  const statusLabels = { draft: 'Черновик', active: 'Опрос отправлен', queued: 'Опрос в очереди', cancelled: 'Опрос отменён' }
   let uploadedPhotoUrl = ''
 
   function releasePreview() {
@@ -93,6 +95,16 @@ export function useSurveyCreate() {
     }
   }
 
+  async function loadSurveyWindow() {
+    try {
+      const { data } = await apiClient.get('/api/v1/surveys/window')
+      surveyWindow.value = data
+    } catch {
+      surveyWindow.value = null
+    }
+  }
+
+  onMounted(loadSurveyWindow)
   onBeforeUnmount(releasePreview)
 
   return {
@@ -104,7 +116,9 @@ export function useSurveyCreate() {
     submitting,
     error,
     createdSurvey,
+    surveyWindow,
     statusLabels,
+    formatScheduledMsk,
     clearPhoto,
     pickPhotoFile,
     sendSurvey,

@@ -14,6 +14,7 @@ from core.moderation.operations import (
     grant_admin_rights,
     list_admin_audit,
     list_location_checks,
+    require_admin,
     search_seller_for_check,
 )
 from core.moderation.schemas import (
@@ -27,6 +28,15 @@ from core.moderation.schemas import (
     SellerSearchItemDTO,
 )
 from core.seller.media import MAX_PHOTO_BYTES, store_media_bytes
+from core.survey import dispatch_queue
+from core.survey.dispatch import reschedule_queued
+from core.survey.operations import get_now
+from core.embeddings.settings import (
+    VectorSearchSettings,
+    get_vector_search_settings,
+    save_vector_search_settings,
+)
+from core.survey.settings import SurveySettings, get_survey_settings, save_survey_settings
 from core.users.roles import require_ready_role
 
 public_router = APIRouter(prefix="/api/v1", tags=["moderation"])
@@ -35,6 +45,66 @@ internal_router = APIRouter(
     tags=["moderation"],
     dependencies=[Depends(require_service_token)],
 )
+
+
+@public_router.get("/admin/survey-settings", response_model=SurveySettings)
+def public_get_survey_settings(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> SurveySettings:
+    with request.app.state.db_pool.connection() as conn:
+        require_admin(conn, session.user_id)
+        return get_survey_settings(conn)
+
+
+@public_router.put(
+    "/admin/survey-settings",
+    response_model=SurveySettings,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_put_survey_settings(
+    payload: SurveySettings,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> SurveySettings:
+    moved = None
+    with request.app.state.db_pool.connection() as conn:
+        require_admin(conn, session.user_id)
+        conn.execute("SELECT id FROM core_survey_settings WHERE id = 1 FOR UPDATE")
+        previous = get_survey_settings(conn)
+        settings = save_survey_settings(conn, payload)
+        if (previous.start_time, previous.end_time) != (settings.start_time, settings.end_time):
+            moved = reschedule_queued(conn, get_now(), settings)
+    if moved is not None:
+        scheduled_at, ids = moved
+        dispatch_queue.enqueue_many(ids, scheduled_at)
+    return settings
+
+
+@public_router.get("/admin/vector-search-settings", response_model=VectorSearchSettings)
+def public_get_vector_search_settings(
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> VectorSearchSettings:
+    with request.app.state.db_pool.connection() as conn:
+        require_admin(conn, session.user_id)
+        return get_vector_search_settings(conn)
+
+
+@public_router.put(
+    "/admin/vector-search-settings",
+    response_model=VectorSearchSettings,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_put_vector_search_settings(
+    payload: VectorSearchSettings,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+) -> VectorSearchSettings:
+    with request.app.state.db_pool.connection() as conn:
+        require_admin(conn, session.user_id)
+        conn.execute("SELECT id FROM core_vector_search_settings WHERE id = 1 FOR UPDATE")
+        return save_vector_search_settings(conn, payload)
 
 
 @public_router.get("/moderation/sellers/search", response_model=list[SellerSearchItemDTO])

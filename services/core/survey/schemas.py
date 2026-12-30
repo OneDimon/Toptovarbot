@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -35,6 +35,13 @@ class CreateSurveyRequest(BaseModel):
         return cleaned
 
 
+class SurveyWindowResponse(BaseModel):
+    start_time: str
+    end_time: str
+    open: bool
+    next_open_at: datetime | None = None
+
+
 class SurveyResponse(BaseModel):
     id: int
     buyer_id: int
@@ -48,6 +55,7 @@ class SurveyResponse(BaseModel):
     intermediate_notified_at: datetime | None = None
     final_notified_at: datetime | None = None
     created_at: datetime
+    scheduled_at: datetime | None = None
 
 
 class SellerAssignmentItem(BaseModel):
@@ -78,6 +86,7 @@ class SellerRespondRequest(BaseModel):
     analogs: list[AnalogItem] | None = None
     wait_days: int | None = None
     comment: str | None = None
+    expected_on: date | None = None
 
     @model_validator(mode="after")
     def validate_by_type(self) -> "SellerRespondRequest":
@@ -88,8 +97,10 @@ class SellerRespondRequest(BaseModel):
             if not self.analogs:
                 raise ValueError("similar response requires at least one analog")
         elif self.response_type == "waiting":
-            if self.wait_days not in (1, 3, 5, 7):
+            if self.expected_on is None and self.wait_days not in (1, 3, 5, 7):
                 raise ValueError("waiting response requires wait_days in (1, 3, 5, 7)")
+        if self.expected_on is not None and self.response_type not in ("waiting", "out_of_stock"):
+            raise ValueError("expected_on requires a waiting or out_of_stock response")
         return self
 
 
@@ -110,6 +121,8 @@ class SellerResponseOut(BaseModel):
     wait_days: int | None = None
     comment: str | None = None
     created_at: datetime
+    from_cache: bool = False
+    expected_on: date | None = None
 
 
 class SurveyResultsResponse(BaseModel):
@@ -122,6 +135,7 @@ class SurveyResultsResponse(BaseModel):
 class OutboxProcessResponse(BaseModel):
     processed_count: int
     events: list[dict[str, Any]]
+    dispatched_count: int = 0
 
 
 class BuyerSurveyHistoryItem(BaseModel):
@@ -137,6 +151,7 @@ class BuyerSurveyHistoryItem(BaseModel):
     created_at: datetime
     expires_at: datetime | None = None
     is_expired: bool = False
+    scheduled_at: datetime | None = None
 
 
 class BuyerSurveyHistoryResponse(BaseModel):

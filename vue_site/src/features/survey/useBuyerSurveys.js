@@ -1,9 +1,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiClient, normalizeApiError } from '../../shared/api/client'
 import { lastSyncTick } from '../notifications/notificationsStore'
+import { formatScheduledMsk } from './surveySchedule'
 
 const STATUS_LABELS = {
   active: 'Активен',
+  queued: 'В очереди',
   draft: 'Черновик',
   cancelled: 'Отменён',
   closed: 'Завершён'
@@ -123,6 +125,7 @@ export function useBuyerSurveys() {
     loadSurveys,
     cancelSurvey,
     statusLabel,
-    formatDate
+    formatDate,
+    formatScheduledMsk
   }
 }

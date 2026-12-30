@@ -66,6 +66,13 @@ class ProductListResponse(BaseModel):
     items: list[ProductDTO]
 
 
+class ProductAvailabilityRequest(BaseModel):
+    available: bool
+    price: int | None = Field(default=None, ge=0)
+    quantity: int | None = Field(default=None, ge=0)
+    republish: bool = False
+
+
 class ProductFeedItemDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -16,6 +16,7 @@ from core.publication.operations import (
     list_product_feed,
     list_user_products,
     publish_product,
+    update_product_availability,
     report_outbox_result,
 )
 from core.publication.schemas import (
@@ -24,6 +25,7 @@ from core.publication.schemas import (
     OutboxResultRequest,
     OutboxResultResponse,
     ProductDTO,
+    ProductAvailabilityRequest,
     ProductFeedResponse,
     ProductListResponse,
     PublishProductRequest,
@@ -106,12 +108,33 @@ def public_publish_product(
 @public_router.get("", response_model=ProductListResponse)
 def public_list_products(
     request: Request,
+    q: str = Query(default="", max_length=100),
     session: SessionUser = Depends(get_current_session),
 ) -> ProductListResponse:
     db_pool = request.app.state.db_pool
     with db_pool.connection() as conn:
         require_ready_role(conn, session.user_id, "seller")
-        return list_user_products(conn, user_id=session.user_id)
+        return list_user_products(conn, user_id=session.user_id, q=q)
+
+
+@public_router.patch(
+    "/{product_id}/availability",
+    response_model=ProductDTO,
+    dependencies=[Depends(require_csrf_and_origin)],
+)
+def public_update_product_availability(
+    product_id: int,
+    payload: ProductAvailabilityRequest,
+    request: Request,
+    session: SessionUser = Depends(get_current_session),
+    idempotency_key: str = Header(default="", alias="Idempotency-Key"),
+) -> ProductDTO:
+    with request.app.state.db_pool.connection() as conn:
+        require_ready_role(conn, session.user_id, "seller")
+        return update_product_availability(
+            conn, product_id=product_id, user_id=session.user_id,
+            payload=payload, idempotency_key=idempotency_key,
+        )
 
 
 @public_router.get("/feed", response_model=ProductFeedResponse)
@@ -184,6 +207,7 @@ def internal_publish_product(
             user_id=acting_user_id,
             payload=payload,
             idempotency_key=idempotency_key,
+            reuse_duplicate=True,
         )
 
 

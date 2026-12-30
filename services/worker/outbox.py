@@ -92,6 +92,8 @@ class OutboxWorker:
             return self._deliver_referral_alert(event, event_type)
         if event_type == "survey.seller_assigned":
             return self._deliver_survey_seller_assigned(event)
+        if event_type == "survey.queued":
+            return self._deliver_survey_queued(event)
         if event_type == "chat.message_received":
             return self._deliver_chat_message_received(event)
         if event_type != "product.published":
@@ -414,6 +416,18 @@ class OutboxWorker:
         )
         return self._send_tg_message_with_markup(recipient_id, text, reply_markup)
 
+    def _deliver_survey_queued(self, event: dict[str, Any]) -> tuple[str, str | None]:
+        payload = event.get("payload") or {}
+        buyer_id = payload.get("buyer_id")
+        if not buyer_id:
+            return "failed", "Missing buyer_id"
+        markup = self._build_survey_markup(
+            f"/surveys/{payload['survey_id']}/results", button_text="Смотреть опрос"
+        )
+        return self._send_tg_message_with_markup(
+            buyer_id, f"{payload['title']}\n\n{payload['body']}", markup
+        )
+
     def _process_survey_outbox(self) -> int:
         with httpx.Client(timeout=self.timeout) as client:
             resp = client.post(
@@ -421,7 +435,8 @@ class OutboxWorker:
                 headers=self._core_headers(),
             )
             resp.raise_for_status()
-            events = list(resp.json().get("events", []))
+            result = resp.json()
+            events = list(result.get("events", []))
 
         for event in events:
             buyer_id = event.get("buyer_id")
@@ -453,7 +468,7 @@ class OutboxWorker:
                 button_text=button_text,
             )
             self._send_tg_message_with_markup(buyer_id, text, reply_markup)
-        return len(events)
+        return len(events) + int(result.get("dispatched_count", 0))
 
     def run_once(self, limit: int = 10) -> int:
         events = self.claim_events(limit=limit)

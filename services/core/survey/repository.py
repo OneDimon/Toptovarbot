@@ -1,11 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 import json
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
 
-from core.catalog.repository import CatalogRepository
 
 
 def insert_survey(
@@ -19,15 +18,17 @@ def insert_survey(
     status: str,
     result_hash: str,
     now: datetime,
+    scheduled_at: datetime | None = None,
+    queued_seller_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             """
             INSERT INTO core_surveys (
                 buyer_id, category_id, category_name, product_name,
-                photo_url, status, result_hash, created_at, updated_at
+                photo_url, status, result_hash, created_at, updated_at, scheduled_at, queued_seller_ids
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING *
             """,
             (
@@ -40,6 +41,8 @@ def insert_survey(
                 result_hash,
                 now,
                 now,
+                scheduled_at,
+                queued_seller_ids,
             ),
         )
         return dict(cur.fetchone())
@@ -59,7 +62,7 @@ def find_active_duplicate_survey(
             WHERE buyer_id = %s
               AND category_id IS NOT DISTINCT FROM %s
               AND product_name = %s
-              AND status IN ('draft', 'active')
+              AND status IN ('draft', 'active', 'queued')
             ORDER BY id DESC
             LIMIT 1
             """,
@@ -72,9 +75,12 @@ def find_active_duplicate_survey(
 def get_survey_by_id(
     conn: psycopg.Connection[Any],
     survey_id: int,
+    *,
+    for_update: bool = False,
 ) -> dict[str, Any] | None:
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute("SELECT * FROM core_surveys WHERE id = %s", (survey_id,))
+        lock_clause = " FOR UPDATE" if for_update else ""
+        cur.execute("SELECT * FROM core_surveys WHERE id = %s" + lock_clause, (survey_id,))
         row = cur.fetchone()
         return dict(row) if row else None
 
@@ -110,59 +116,71 @@ def update_survey_status(
         return dict(row) if row else None
 
 
+def lock_survey_creation(conn: psycopg.Connection[Any], buyer_id: int) -> None:
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"survey:{buyer_id}",))
+
+
+def lock_due_surveys(
+    conn: psycopg.Connection[Any], *, now: datetime, limit: int, preferred_ids: list[int]
+) -> list[dict[str, Any]]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT * FROM core_surveys
+            WHERE status = 'queued' AND scheduled_at <= %s
+              AND NOT EXISTS (
+                  SELECT 1 FROM core_survey_search_jobs j WHERE j.survey_id = core_surveys.id
+              )
+            ORDER BY scheduled_at, (id = ANY(%s::bigint[])) DESC, id
+            LIMIT %s FOR UPDATE SKIP LOCKED
+            """,
+            (now, preferred_ids, limit),
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def mark_dispatched(conn: psycopg.Connection[Any], survey_id: int, now: datetime) -> None:
+    conn.execute(
+        """
+        UPDATE core_surveys
+        SET status = 'active', dispatched_at = %s, updated_at = %s, queued_seller_ids = NULL
+        WHERE id = %s
+        """,
+        (now, now, survey_id),
+    )
+
+
+def finished_queue_entries(conn: psycopg.Connection[Any], ids: list[int]) -> list[int]:
+    if not ids:
+        return []
+    queued = conn.execute(
+        "SELECT id FROM core_surveys WHERE status = 'queued' AND id = ANY(%s::bigint[])",
+        (ids,),
+    ).fetchall()
+    queued_ids = {row["id"] for row in queued}
+    return [survey_id for survey_id in ids if survey_id not in queued_ids]
+
+
 def find_matching_sellers(
     conn: psycopg.Connection[Any],
     *,
     category_id: int | None,
     buyer_id: int,
     explicit_seller_ids: list[int],
+    product_name: str = "",
+    category_name: str | None = None,
 ) -> list[int]:
     if explicit_seller_ids:
         return sorted({int(sid) for sid in explicit_seller_ids if int(sid) != buyer_id})
-    if category_id is None:
-        return []
+    from core.embeddings.search import find_sellers_by_vectors
 
-    with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(
-            """
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.tables
-                WHERE table_schema = 'public' AND table_name = 'seller_categories'
-            ) AS has_seller_categories
-            """
-        )
-        if cur.fetchone()["has_seller_categories"]:
-            cur.execute(
-                """
-                SELECT DISTINCT seller_id
-                FROM seller_categories
-                WHERE category_id = %s AND seller_id <> %s
-                ORDER BY seller_id
-                """,
-                (category_id, buyer_id),
-            )
-            mapped_sellers = [int(row["seller_id"]) for row in cur.fetchall()]
-            if mapped_sellers:
-                return mapped_sellers
-
-        cur.execute(
-            """
-            SELECT category_one, category_two, category_three
-            FROM categories_product
-            WHERE id = %s
-            """,
-            (category_id,),
-        )
-        category = cur.fetchone()
-    if category is None:
-        return []
-    seller_ids = CatalogRepository().find_seller_ids_by_category(
+    return find_sellers_by_vectors(
         conn,
-        category_one=category["category_one"] or "",
-        category_two=category["category_two"] or "",
-        category_three=category["category_three"] or "",
+        buyer_id=buyer_id,
+        product_name=product_name,
+        category_id=category_id,
+        category_name=category_name,
     )
-    return [seller_id for seller_id in seller_ids if seller_id != buyer_id]
 
 
 def create_assignments(
@@ -223,7 +241,7 @@ def list_seller_assignments(
                 """
                 SELECT a.id AS assignment_id, a.survey_id, a.seller_id, a.status,
                        a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url,
-                       s.created_at AS survey_created_at, s.final_notified_at
+                       COALESCE(s.dispatched_at, s.created_at) AS survey_created_at, s.final_notified_at
                 FROM core_survey_assignments a
                 JOIN core_surveys s ON s.id = a.survey_id
                 WHERE a.seller_id = %s AND a.status = %s AND s.status = 'active'
@@ -236,7 +254,7 @@ def list_seller_assignments(
                 """
                 SELECT a.id AS assignment_id, a.survey_id, a.seller_id, a.status,
                        a.created_at, s.category_id, s.category_name, s.product_name, s.photo_url,
-                       s.created_at AS survey_created_at, s.final_notified_at
+                       COALESCE(s.dispatched_at, s.created_at) AS survey_created_at, s.final_notified_at
                 FROM core_survey_assignments a
                 JOIN core_surveys s ON s.id = a.survey_id
                 WHERE a.seller_id = %s AND s.status = 'active'
@@ -263,7 +281,7 @@ def count_active_pending_assignments(
               AND a.status = 'pending'
               AND s.status = 'active'
               AND s.final_notified_at IS NULL
-              AND s.created_at > %s
+              AND COALESCE(s.dispatched_at, s.created_at) > %s
             """,
             (seller_id, min_created_at),
         )
@@ -285,6 +303,8 @@ def upsert_seller_response(
     wait_days: int | None,
     comment: str | None,
     now: datetime,
+    from_cache: bool = False,
+    expected_on: date | None = None,
 ) -> dict[str, Any]:
     analogs_json = json.dumps(analogs) if analogs is not None else None
     with conn.cursor(row_factory=dict_row) as cur:
@@ -292,9 +312,10 @@ def upsert_seller_response(
             """
             INSERT INTO core_survey_responses (
                 survey_id, assignment_id, seller_id, response_type,
-                price, quantity, photo_url, analogs, wait_days, comment, created_at
+                price, quantity, photo_url, analogs, wait_days, comment, created_at,
+                updated_at, from_cache, expected_on
             )
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (assignment_id) DO UPDATE SET
                 response_type = EXCLUDED.response_type,
                 price = EXCLUDED.price,
@@ -302,7 +323,10 @@ def upsert_seller_response(
                 photo_url = EXCLUDED.photo_url,
                 analogs = EXCLUDED.analogs,
                 wait_days = EXCLUDED.wait_days,
-                comment = EXCLUDED.comment
+                comment = EXCLUDED.comment,
+                updated_at = EXCLUDED.updated_at,
+                from_cache = EXCLUDED.from_cache,
+                expected_on = EXCLUDED.expected_on
             RETURNING *
             """,
             (
@@ -317,6 +341,9 @@ def upsert_seller_response(
                 wait_days,
                 comment,
                 now,
+                now,
+                from_cache,
+                expected_on,
             ),
         )
         row = dict(cur.fetchone())
@@ -325,6 +352,53 @@ def upsert_seller_response(
             (assignment_id,),
         )
         return row
+
+
+def recent_seller_responses(
+    conn: psycopg.Connection[Any], survey: dict[str, Any], seller_ids: list[int], after: datetime
+) -> dict[int, dict[str, Any]]:
+    if survey["category_id"] is None or not seller_ids:
+        return {}
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT ON (r.seller_id) r.seller_id, r.response_type, r.wait_days,
+                   r.expected_on, COALESCE(r.updated_at, r.created_at) AS answered_at
+            FROM core_survey_responses r
+            JOIN core_surveys s ON s.id = r.survey_id
+            LEFT JOIN core_survey_cache_invalidations i
+                   ON i.seller_id = r.seller_id AND i.category_id = s.category_id
+                   AND i.product_name = lower(btrim(s.product_name) COLLATE "und-x-icu")
+            WHERE r.seller_id = ANY(%s::bigint[])
+              AND NOT r.from_cache
+              AND s.category_id = %s
+              AND lower(btrim(s.product_name) COLLATE "und-x-icu") = lower(btrim(%s) COLLATE "und-x-icu")
+              AND COALESCE(r.updated_at, r.created_at) > %s
+              AND (i.invalidated_at IS NULL OR COALESCE(r.updated_at, r.created_at) > i.invalidated_at)
+            ORDER BY r.seller_id, COALESCE(r.updated_at, r.created_at) DESC, r.id DESC
+            """,
+            (seller_ids, survey["category_id"], survey["product_name"], after),
+        )
+        return {row["seller_id"]: dict(row) for row in cur.fetchall()}
+
+
+def invalidate_product_response_cache(conn: psycopg.Connection[Any], product: dict[str, Any]) -> None:
+    conn.execute(
+        """
+        INSERT INTO core_survey_cache_invalidations (seller_id, category_id, product_name, invalidated_at)
+        SELECT %s, c.id, lower(btrim(%s) COLLATE "und-x-icu"), clock_timestamp()
+        FROM categories_product c
+        WHERE c.category_one = %s
+          AND (%s = '' OR c.category_two = %s)
+          AND (%s = '' OR c.category_three = %s)
+        ON CONFLICT (seller_id, category_id, product_name) DO UPDATE
+        SET invalidated_at = GREATEST(
+            core_survey_cache_invalidations.invalidated_at, EXCLUDED.invalidated_at
+        )
+        """,
+        (product["user_id"], product["name"], product["category"],
+         product["category_two"], product["category_two"], product["category_three"], product["category_three"]),
+    )
 
 
 def list_survey_responses(
@@ -471,6 +545,7 @@ def list_buyer_surveys(
             f"""
             SELECT s.id, s.category_id, s.category_name, s.product_name, s.photo_url,
                    s.status, s.result_hash, s.created_at, s.final_notified_at,
+                   s.scheduled_at, s.dispatched_at,
                    (SELECT COUNT(*) FROM core_survey_assignments a WHERE a.survey_id = s.id) AS assigned_sellers_count,
                    (SELECT COUNT(*) FROM core_survey_responses r WHERE r.survey_id = s.id) AS answered_count
             FROM core_surveys s

@@ -53,7 +53,7 @@
         <FormField label="Тип ответа" for-id="seller-response-type" required>
           <select id="seller-response-type" v-model="currentDraft.response_type" :disabled="submitting || isCurrentExpired">
             <option value="in_stock">Есть</option>
-            <option value="out_of_stock">Нет</option>
+            <option value="out_of_stock">Товар закончился</option>
             <option value="similar">Похожий товар</option>
             <option value="waiting">Ожидаю</option>
           </select>
@@ -70,7 +70,13 @@
           </FormField>
         </template>
 
-        <template v-else-if="currentDraft.response_type === 'waiting'">
+        <FormField v-if="['out_of_stock', 'waiting'].includes(currentDraft.response_type)"
+          label="Ожидаемая дата поступления" for-id="seller-response-expected-on" optional-hint="(необязательно)">
+          <input id="seller-response-expected-on" v-model="currentDraft.expected_on" type="date"
+            :min="minExpectedOn" :disabled="submitting || isCurrentExpired" />
+        </FormField>
+
+        <template v-if="currentDraft.response_type === 'waiting' && !currentDraft.expected_on">
           <FormField label="Срок ожидания" for-id="seller-response-wait-days" required>
             <select id="seller-response-wait-days" v-model.number="currentDraft.wait_days" :disabled="submitting || isCurrentExpired">
               <option :value="1">1 день</option>
@@ -132,6 +138,7 @@ const {
   photoFieldRef,
   photoPreviewUrl,
   photoError,
+  minExpectedOn,
   loadRequests,
   prevRequest,
   nextRequest,

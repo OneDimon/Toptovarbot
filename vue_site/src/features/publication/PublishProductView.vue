@@ -48,6 +48,21 @@
 
     <p v-if="errorMessage" class="status-error" role="alert">{{ errorMessage }}</p>
 
+    <section v-if="duplicateProduct" class="duplicate-card" aria-label="Найден похожий товар">
+      <h2>Товар уже есть в вашем прайс-листе</h2>
+      <p>{{ duplicateProduct.name }} (#{{ duplicateProduct.product_id }})</p>
+      <button type="button" @click="editNewProduct">Это новый товар</button>
+      <form @submit.prevent="activateOldProduct">
+        <FormField label="Цена старой карточки">
+          <input v-model="activation.price" type="number" min="0" step="1" required :disabled="activating" />
+        </FormField>
+        <FormField label="Количество старой карточки">
+          <input v-model="activation.quantity" type="number" min="0" step="1" :disabled="activating" />
+        </FormField>
+        <button type="submit" :disabled="activating">Активировать старую карточку</button>
+      </form>
+    </section>
+
     <div
       v-if="publishedProduct"
       class="status-card"
@@ -101,6 +116,11 @@ const {
   isBusy,
   errorMessage,
   publishedProduct,
+  duplicateProduct,
+  activation,
+  activating,
+  editNewProduct,
+  activateOldProduct,
   formatDeliveryError,
   recheckStatus,
   pickPhoto,

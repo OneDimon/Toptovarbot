@@ -8,6 +8,21 @@ function getPollIntervalMs() {
   return Number.isFinite(custom) && custom > 0 ? custom : 10000
 }
 
+export function todayMsk() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date())
+  const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `${value.year}-${value.month}-${value.day}`
+}
+
+export function validExpectedOn(value, today = todayMsk()) {
+  if (!value) return true
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && value >= today
+}
+
 export function useSellerRequests() {
   const requests = ref([])
   const drafts = reactive({})
@@ -17,6 +32,7 @@ export function useSellerRequests() {
   const error = ref('')
   const successMessage = ref('')
   const nowMs = ref(Date.now())
+  const minExpectedOn = ref(todayMsk())
 
   const photoFieldRef = ref(null)
   const photoFile = ref(null)
@@ -85,6 +101,7 @@ export function useSellerRequests() {
         quantity: 1,
         photo_url: '',
         wait_days: 1,
+        expected_on: '',
         analog_name: '',
         analog_price: null,
         comment: ''
@@ -189,6 +206,12 @@ export function useSellerRequests() {
     const d = drafts[assignmentId]
     if (!d) return
 
+    minExpectedOn.value = todayMsk()
+    if (['out_of_stock', 'waiting'].includes(d.response_type) && !validExpectedOn(d.expected_on, minExpectedOn.value)) {
+      error.value = 'Укажите сегодняшнюю или будущую дату ожидания по МСК.'
+      return
+    }
+
     submitting.value = true
     error.value = ''
     successMessage.value = ''
@@ -218,6 +241,9 @@ export function useSellerRequests() {
         payload.photo_url = finalPhotoUrl || null
       } else if (d.response_type === 'waiting') {
         payload.wait_days = d.wait_days
+        if (d.expected_on) payload.expected_on = d.expected_on
+      } else if (d.response_type === 'out_of_stock') {
+        if (d.expected_on) payload.expected_on = d.expected_on
       } else if (d.response_type === 'similar') {
         payload.photo_url = finalPhotoUrl || null
         payload.analogs = [
@@ -291,6 +317,7 @@ export function useSellerRequests() {
     photoFieldRef,
     photoPreviewUrl,
     photoError,
+    minExpectedOn,
     loadRequests,
     prevRequest,
     nextRequest,

@@ -1,0 +1,6 @@
+.admin-survey-settings { display: grid; gap: 8px; }
+.admin-survey-settings h2, .admin-survey-settings p { margin: 0; }
+.admin-survey-settings form { display: grid; gap: 8px; max-width: 360px; }
+.admin-survey-settings input { min-width: 0; width: 100%; box-sizing: border-box; padding: 8px; }
+.admin-survey-settings .error { color: #b91c1c; }
+.admin-survey-settings .ok { color: #065f46; }
